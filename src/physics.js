@@ -57,6 +57,9 @@ export const Shapes = {
   },
 };
 
+const RING_C = [], RING_S = [];
+for (let k = 0; k < 8; k++) { RING_C.push(Math.cos(k * 0.7854)); RING_S.push(Math.sin(k * 0.7854)); }
+
 export class Body {
   constructor(shape, mass, opts = {}) {
     this.shape = shape;
@@ -120,6 +123,8 @@ export class Physics {
     this.tmpN = [0, 1, 0];
     this.stats = { awake: 0, contacts: 0 };
     this.onBodyHit = null;
+    this._sb = null; this._scx = this._scy = this._scz = this._sr = 0;
+    this._staticCb = (kind, o) => this._sphereStatic(this._sb, this._scx, this._scy, this._scz, this._sr, kind, o);
     this.groundFric = (x, z) => MATS[hf.surfaceMatAt(x, z)].fric;
     hf.onChange((i0, j0, i1, j1) => this._terrainChanged(i0, j0, i1, j1));
     this._pendingWake = [];
@@ -277,6 +282,7 @@ export class Physics {
     }
     this.stats.awake = awake;
     this.nc = 0;
+    if (awake === 0) { this.stats.contacts = 0; return; }      // everything is asleep: nothing to collide or integrate
     // broadphase over awake bodies' spheres + all bodies (for wake propagation)
     const hash = this.hash;
     hash.clear();
@@ -367,8 +373,7 @@ export class Physics {
         // ring probes for steep walls
         let added = 0;
         for (let k = 0; k < 8 && added < 2; k++) {
-          const a = k * 0.7854;
-          const px = cx + Math.cos(a) * r * 0.9, pz = cz + Math.sin(a) * r * 0.9;
+          const px = cx + RING_C[k] * r * 0.9, pz = cz + RING_S[k] * r * 0.9;
           const py = hf.heightAt(px, pz);
           if (py < cy - r * 0.35) continue;
           const dx = cx - px, dy = cy - py, dz = cz - pz;
@@ -384,8 +389,9 @@ export class Physics {
         }
         if (best || added) b.inContact = true;
       }
-      // statics
-      this.queryStatics(cx - r, cz - r, cx + r, cz + r, (kind, o) => this._sphereStatic(b, cx, cy, cz, r, kind, o));
+      // statics (the callback is allocated once; its inputs travel in fields)
+      this._sb = b; this._scx = cx; this._scy = cy; this._scz = cz; this._sr = r;
+      this.queryStatics(cx - r, cz - r, cx + r, cz + r, this._staticCb);
       // kinematics
       for (let ki = 0; ki < this.kin.length; ki++) {
         const k = this.kin[ki];
