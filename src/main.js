@@ -1,6 +1,6 @@
 // DIGSITE - Excavator Simulator. Game bootstrap, state machine and main loop.
 import * as THREE from 'three';
-import { Settings, QUALITY, isMobile } from './settings.js';
+import { Settings, QUALITY, isMobile, probeGPU, pickQuality } from './settings.js';
 import { Input } from './input.js';
 import { AudioSys } from './audio.js';
 import { UI } from './ui.js';
@@ -52,6 +52,9 @@ class Game {
 
   async init() {
     const S = this.settings;
+    // first visit: choose a sensible graphics preset for this GPU (the player can change it in Settings)
+    this.gpu = probeGPU();
+    if (S.firstRun) { const pick = pickQuality(this.gpu); if (pick !== S.get('quality')) S.set('quality', pick); }
     const q = S.quality;
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !!q.antialias, powerPreference: 'high-performance', alpha: false, stencil: false });
     this.renderer.shadowMap.enabled = true;
@@ -135,8 +138,17 @@ class Game {
   worldSummary() { const w = this.world; return w ? `${w.def.name} · seed ${w.seed} · ${w.machine.cls.name}` : ''; }
 
   // ----------------------------------------------------------------- settings
+  /** The preset with the automatic "keep it smooth" reductions applied on top. */
+  effectiveQuality() {
+    const q = { ...this.settings.quality }, d = this.degrade | 0;
+    if (d >= 1) { q.shadows = Math.min(q.shadows, 1); q.terrainShadows = false; q.decorDensity *= 0.7; q.grassRadius *= 0.7; }
+    if (d >= 2) { q.shadows = 0; q.pebbleRadius *= 0.7; q.lod0 *= 0.8; q.lod1 *= 0.8; q.viewDist *= 0.8; }
+    return q;
+  }
   applyQuality(structural) {
-    const S = this.settings, q = S.quality;
+    const S = this.settings;
+    if (structural) this.degrade = 0;                 // the player picked a preset: start from it again
+    const q = this.effectiveQuality();
     this.dprBase = Math.min(window.devicePixelRatio || 1, q.pixelRatio);
     this.applyRes();
     if (this.world) {
@@ -287,6 +299,13 @@ class Game {
     if (this.fps < 38) { this.lowT += dt; this.highT = 0; } else if (this.fps > 56) { this.highT += dt; this.lowT = 0; } else { this.lowT = 0; this.highT = 0; }
     if (this.lowT > 1.6 && this.autoScale > 0.5) { this.autoScale = Math.max(0.5, this.autoScale * 0.88); this.lowT = 0; this.applyRes(); }
     else if (this.highT > 5 && this.autoScale < 1) { this.autoScale = Math.min(1, this.autoScale * 1.06); this.highT = 0; this.applyRes(); }
+    // the render scale is already at its floor and the frame rate is still poor: drop some effects a notch
+    if (this.state === 'play' && !document.hidden && this.autoScale <= 0.56 && this.fps < 28) this.slowT = (this.slowT || 0) + dt; else this.slowT = 0;
+    if (this.slowT > 6 && (this.degrade | 0) < 2) {
+      this.degrade = (this.degrade | 0) + 1; this.slowT = 0; this.autoScale = 0.8;
+      this.applyQuality(false);
+      this.ui.toast('Reduced some effects to keep the game smooth', 'info');
+    }
   }
 
   frame(dt) {

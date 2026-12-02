@@ -17,6 +17,6 @@ exports.open = async function open(opts = {}) {
   const errs = [];
   page.on('console', (m) => { const t = m.type(); if (t === 'error') errs.push('console.error: ' + m.text()); else if (t === 'warning' && !/GPU stall|GL Driver|swiftshader|WebGL/i.test(m.text())) errs.push('warn: ' + m.text()); else if (opts.logs) console.log('log:', m.text()); });
   page.on('pageerror', (e) => errs.push('pageerror: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n')));
-  await page.goto(`http://localhost:${port}/${opts.url || 'index.html'}`);
+  await page.goto(`http://localhost:${port}/${opts.url || 'index.html?quality=' + (opts.quality || 'high')}`);
   return { page, errs, close: async () => { await browser.close(); server.close(); } };
 };

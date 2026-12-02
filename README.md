@@ -137,7 +137,10 @@ The game goes fullscreen and locks to landscape on phones.
 
 Designed to be light: simple lit geometry merged into a handful of draw calls, vertex colours instead of textures, and no post-processing.
 There are **Low / Medium / High** quality presets (terrain resolution, shadow size, scenery density, pixel ratio), and **dynamic resolution** that
-scales the render size to hold your target frame rate. Phones start on *Low*. Press **F9** for the live fps / resolution / triangle overlay.
+scales the render size to hold your target frame rate. The first visit picks a preset from your GPU (phones and software renderers start on *Low*,
+Intel integrated graphics on *Medium*, everything else on *High*); add `?quality=low`, `?quality=medium` or `?quality=high` to the URL to force one.
+If the frame rate stays poor even at the minimum render scale the game also trims shadows and grass/pebble density on its own.
+Press **F9** for the live fps / resolution / triangle overlay.
 
 ## Building from source
 

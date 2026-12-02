@@ -49,12 +49,40 @@ function merge(a, b) {
   return out;
 }
 
+/** Name of the GPU the browser reports ('' if unknown). A throw-away context keeps this independent of the game's renderer. */
+export function probeGPU() {
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2') || c.getContext('webgl');
+    if (!gl) return '';
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    const lose = gl.getExtension('WEBGL_lose_context');
+    if (lose) lose.loseContext();
+    return name;
+  } catch (e) { return ''; }
+}
+
+/** First-run default preset from the GPU: software renderers and phones start on Low, integrated Intel graphics on Medium. */
+export function pickQuality(gpu) {
+  if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(gpu)) return 'low';
+  if (isMobile) return 'low';
+  if (/intel/i.test(gpu) && !/\barc\b/i.test(gpu)) return 'medium';
+  return 'high';
+}
+
 export class Settings {
   constructor() {
     this.data = JSON.parse(JSON.stringify(DEFAULTS));
+    this.firstRun = true;
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) this.data = merge(this.data, JSON.parse(raw));
+      if (raw) { this.data = merge(this.data, JSON.parse(raw)); this.firstRun = false; }
+    } catch (e) { /* ignore */ }
+    // ?quality=low|medium|high forces a preset for this visit (handy for testing and sharing links)
+    try {
+      const q = new URLSearchParams(location.search).get('quality');
+      if (q && QUALITY[q]) { this.data.quality = q; this.firstRun = false; }
     } catch (e) { /* ignore */ }
     this.listeners = [];
   }
