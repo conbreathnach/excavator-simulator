@@ -221,7 +221,7 @@ class Game {
     this.audio.applyVolumes();
     this.ui.setHint(this.input.lastDevice, m.attachment);
   }
-  pause() { if (this.state !== 'play') return; if (this.photo) this.togglePhoto(false); this.state = 'pause'; this.input.gameActive = false; this.ui.show('pause'); this.audio.ui('open'); }
+  pause() { if (this.state !== 'play') return; if (this.photo) this.togglePhoto(false); this.ui.clearToasts(); this.state = 'pause'; this.input.gameActive = false; this.ui.show('pause'); this.audio.ui('open'); }
   resume() { if (this.state !== 'pause') return; this.ui.hide(); this.state = 'play'; this.input.gameActive = true; this.ui.hud.classList.remove('hidden'); this.audio.ui('close'); }
   openAttach() { if (this.state === 'play') { this.state = 'pause'; this.input.gameActive = false; } this.ui.show('attach'); }
   onBackAtRoot() {

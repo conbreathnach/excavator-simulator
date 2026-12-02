@@ -194,7 +194,7 @@ body.touch .toast { font-size: 13px; padding: 6px 12px; }
   .logo.big { font-size: 48px; } .hazard { margin: 10px 0 14px; }
   #hud-tl { min-width: 160px; } .minimap { width: 128px; height: 128px; }
 }
-@media (max-height: 520px) { .logo.big { font-size: 40px; } .tagline { margin-top: 2px; } .hazard { margin: 8px 0 10px; } .menubtns { gap: 6px; } .menubtns .nav { padding: 9px 16px; } .menufoot { margin-top: 10px; } .title.big { font-size: 32px; margin-bottom: 10px; } #hud-bottom { gap: 8px; padding: 5px 8px; } #hud-bottom .bar { width: 84px; } .gv b { font-size: 14px; } .tilt { width: 34px; height: 34px; } }
+@media (max-height: 520px) { .pausemenu .menubtns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; width: min(640px, 92vw); } .pausemenu .menubtns .primary { grid-column: 1 / -1; } .logo.big { font-size: 40px; } .tagline { margin-top: 2px; } .hazard { margin: 8px 0 10px; } .menubtns { gap: 6px; } .menubtns .nav { padding: 9px 16px; } .menufoot { margin-top: 10px; } .title.big { font-size: 32px; margin-bottom: 10px; } #hud-bottom { gap: 8px; padding: 5px 8px; } #hud-bottom .bar { width: 84px; } .gv b { font-size: 14px; } .tilt { width: 34px; height: 34px; } }
 
 #photo-bar { pointer-events: auto; position: absolute; top: calc(10px + var(--safe-t)); right: calc(10px + var(--safe-r)); display: flex; gap: 8px; z-index: 30; opacity: 0.55; }
 #photo-bar:hover, #photo-bar:active { opacity: 1; }

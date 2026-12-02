@@ -480,6 +480,8 @@ export class UI {
     if (this.tipT > 50 && !this.tipDone) this.tipIndex++;
   }
 
+  clearToasts() { this.toastsEl.replaceChildren(); }
+
   toast(text, kind = 'info') {
     const t = h('div', { class: 'toast ' + kind }, text);
     this.toastsEl.append(t);
