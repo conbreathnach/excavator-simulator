@@ -27,6 +27,7 @@ export const DEFAULTS = {
   quality: isMobile ? 'low' : 'high',
   resolution: 1,           // multiplier on pixel ratio
   autoRes: true,           // dynamic resolution scaling
+  showFps: false,
   fov: 72,
   audio: { master: 0.8, engine: 1, effects: 1, ambient: 0.7 },
   controls: { pattern: 'iso', deadzone: 0.12, sensitivity: 1, expo: 1.4, vibration: true, invertLook: false, lookSpeed: 1, touchLayout: 'right' },

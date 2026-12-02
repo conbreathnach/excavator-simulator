@@ -54,12 +54,12 @@ function padProps(ctx, sc, props, o = {}) {
   for (let i = 0; i < 8; i++) props.prop('barrel', 34 + rng.range(-2, 2), -10 + rng.range(-2, 2), { drop: 0.6 });
   const dz = ctx.digZone;
   for (let k = 0; k < 10; k++) {
-    const t = k / 10; const x = lerp(dz.x0 - 3, dz.x1 + 3, t), z = dz.z1 + 4.5;
+    const t = k / 10; const x = lerp(dz.x0 - 3, dz.x1 + 3, t), z = dz.z1 + 3.2;
     props.prop('cone', x, z, { drop: 0.4 });
   }
-  sc.barrierLine(-9, 6, 6, 6);
-  sc.lamp(-14, 5, { h: 7 }); sc.lamp(20, 4, { h: 7, yaw: 3.14 });
-  sc.sign(-7, 4, 'DANGER');
+  sc.barrierLine(-10, 13, 4, 13);
+  sc.lamp(-14, 8, { h: 7 }); sc.lamp(20, 6, { h: 7, yaw: 3.14 });
+  sc.sign(-7, 11, 'DANGER');
 }
 
 // ============================================================ MAPS

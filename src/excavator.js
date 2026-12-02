@@ -28,7 +28,7 @@ export class Excavator {
     this.root.add(this.model);
     const s = (this.s = {
       x: 0, z: 0, y: 0, yaw: 0, pitch: 0, roll: 0,
-      swing: 0, boom: 0.15, arm: -1.25, bucket: -0.55, blade: 0.35,
+      swing: 0, boom: 0.38, arm: -1.6, bucket: -0.8, blade: 0.35,
       vBoom: 0, vArm: 0, vBucket: 0, vSwing: 0, vBlade: 0,
       vL: 0, vR: 0, speed: 0,
       engineOn: true, rpm: 900, load: 0, fuel: 1, hours: 0, locked: false,

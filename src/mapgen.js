@@ -304,13 +304,13 @@ export function setupWorkPad(ctx, o = {}) {
   const { world, rng } = ctx;
   const hf = ctx.hf;
   const py = ctx.pad.y;
-  ctx.spawn = { x: 0, z: 13, yaw: 0 };
+  ctx.spawn = { x: 0, z: 4, yaw: 0 };
   const sc = world.scenery;
   // dig zone: stakes + tape
-  const zx0 = -6, zx1 = 6, zz0 = -22, zz1 = -12;
+  const zx0 = -6, zx1 = 6, zz0 = -15, zz1 = -7;
   ctx.digZone = { x0: zx0, x1: zx1, z0: zz0, z1: zz1 };
   const corners = [[zx0, zz0], [zx1, zz0], [zx1, zz1], [zx0, zz1]];
-  const b = sc.b(0, -17);
+  const b = sc.b(0, -11);
   for (let k = 0; k < 4; k++) {
     const [ax, az] = corners[k], [bx, bz] = corners[(k + 1) % 4];
     const ay = hf.heightAt(ax, az);

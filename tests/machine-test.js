@@ -33,6 +33,7 @@ scene.add(ex.root);
 ex.setAttachment(makeAttachment('gp'));
 ex.placeAt(0, 0, 0, hf);
 window.__ex = ex;
+window.__setAtt = (id) => { ex.setAttachment(makeAttachment(id)); ex.updateKinematics(); ex.syncRoot(); return ex.attachment.name; };
 const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 600);
 const pose = (o) => { Object.assign(ex.s, o); ex.updateKinematics(); ex.syncRoot(); };
 window.__shot = (name, p) => {
@@ -49,7 +50,7 @@ window.__shot = (name, p) => {
   }
   else if (name === 'bucket') {
     const bp = new THREE.Vector3(); ex.bucketFrame.getWorldPosition(bp);
-    cam.position.set(bp.x + 4.2, bp.y + 0.2, bp.z - 0.3); cam.lookAt(bp.x, bp.y - 0.4, bp.z);
+    cam.position.set(bp.x + 4.2, bp.y + 0.2, bp.z - 0.3); cam.lookAt(bp.x, bp.y - 0.4 + (p && p.ly || 0), bp.z);
   }
   else if (name === 'top') { cam.position.set(e.x, e.y + 16, e.z + 0.1); cam.lookAt(e.x, e.y, e.z - 1); }
   sun.position.set(e.x + 30, 50, e.z + 20); sun.target.position.copy(e.clone());

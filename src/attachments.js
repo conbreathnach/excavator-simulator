@@ -87,7 +87,7 @@ export function buildBucket(opts = {}) {
       const x = -W / 2 + 0.04 + (k * (W - 0.08)) / (nb - 1);
       for (let i = 0; i < prof.length - 1; i++) {
         const a = new THREE.Vector3(x, prof[i][1], -prof[i][0]), c2 = new THREE.Vector3(x, prof[i + 1][1], -prof[i + 1][0]);
-        b.rod(a, c2, 0.018, col, 5);
+        b.rod(a, c2, 0.026, col, 5);
       }
     }
     for (let i = 0; i < prof.length - 1; i++) b.rod(new THREE.Vector3(-W / 2 + 0.02, prof[i][1], -prof[i][0]), new THREE.Vector3(W / 2 - 0.02, prof[i][1], -prof[i][0]), 0.022, col, 5);
@@ -101,7 +101,12 @@ export function buildBucket(opts = {}) {
     });
     b.geo(stripGeometry(inner, W - 0.1), opts.liner ?? 0x6e757d, null, 'double');
   }
-  for (const sx of [-1, 1]) b.beam(prof.concat([[prof[prof.length - 1][0], prof[prof.length - 1][1]]]), 0.04, col, sx * (W / 2 - 0.02), 0, 0);
+  if (opts.skeleton) {
+    for (const sx of [-1, 1]) for (let i = 0; i < prof.length; i++) {
+      const a = prof[i], c2 = prof[(i + 1) % prof.length];
+      b.rod(new THREE.Vector3(sx * (W / 2 - 0.02), a[1], -a[0]), new THREE.Vector3(sx * (W / 2 - 0.02), c2[1], -c2[0]), 0.03, col, 5);
+    }
+  } else for (const sx of [-1, 1]) b.beam(prof.concat([[prof[prof.length - 1][0], prof[prof.length - 1][1]]]), 0.04, col, sx * (W / 2 - 0.02), 0, 0);
   const T = prof[0], B1 = prof[1];
   const dx = T[0] - B1[0], dy = T[1] - B1[1];
   const dl = Math.hypot(dx, dy);
@@ -403,9 +408,13 @@ export class Auger extends Attachment {
     this.screw = new THREE.Group();
     const sb = new Builder();
     sb.cyl(0.07, 0.07, 1.7, 0x555b62, 8, 0, -0.95, 0);
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 6;
-      sb.box(0.46 - i * 0.008, 0.05, 0.12, 0xc9a24a, Math.cos(a) * 0.12, -0.2 - i * 0.14, Math.sin(a) * 0.12, 0, -a, 0);
+    const N = 44;
+    for (let i = 0; i < N; i++) {
+      const t = i / (N - 1);
+      const a = t * Math.PI * 2 * 3.2;
+      const r = 0.2 - t * 0.07;
+      // flat flight segment tangent to the helix
+      sb.box(r * 1.15, 0.035, 0.11, 0xc9a24a, Math.cos(a) * r * 0.58, -0.15 - t * 1.75, Math.sin(a) * r * 0.58, 0, -a, 0);
     }
     sb.cyl(0.0, 0.1, 0.32, 0x8a9096, 8, 0, -2.0 - 0.18, 0);
     this.screw.add(sb.build());
@@ -433,13 +442,11 @@ export class Ripper extends Attachment {
     b.box(0.55, 0.3, 0.5, DARK, 0, -0.22, 0);
     b.cyl(0.085, 0.085, 0.5, DARK, 10, 0, 0, 0, 'x');
     b.box(0.34, 0.4, 0.4, STEEL, 0, -0.5, 0.05);
-    const a = new THREE.Vector3(0, -0.45, 0.02), t = new THREE.Vector3(0, -2.0, 0.62);
-    b.rod(a, t, 0.1, 0x4a5058, 6);
-    b.beam([[0.08, -0.7], [0.45, -1.7], [0.62, -2.05], [0.74, -2.0], [0.62, -1.7], [0.32, -0.8]], 0.2, 0x555b62, 0, 0, 0);
-    b.cyl(0.0, 0.1, 0.4, 0xb9bfc6, 6, 0, -2.1, 0.64, 'y', 'solid', -0.35, 0, 0);
+    b.beam([[-0.02, -0.55], [-0.4, -1.6], [-0.62, -2.0], [-0.78, -1.98], [-0.66, -1.55], [-0.3, -0.5]], 0.2, 0x555b62, 0, 0, 0);
+    b.beam([[-0.5, -1.85], [-0.8, -1.98], [-0.92, -2.18], [-0.7, -2.06], [-0.55, -1.95]], 0.16, 0xb9bfc6, 0, 0, 0);
     this.group.add(b.build());
-    this.dig = { type: 'ripper', tip: [0, -2.28, 0.7] };
-    this.collisionPoints = [[0, -2.15, 0.66, 0.15], [0, -1.4, 0.35, 0.18]];
+    this.dig = { type: 'ripper', tip: [0, -2.18, 0.92] };
+    this.collisionPoints = [[0, -2.1, 0.85, 0.15], [0, -1.4, 0.4, 0.18]];
     this.colliderDefs = [[this.group, 0, -1.3, 0.3, 0.1, 0.9, 0.12, 0]];
     this.trackY = -2.1;
     this.hints = { activate: null, aux1: null, aux2: null };

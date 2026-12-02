@@ -9,7 +9,7 @@ const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
 
 const SIEVE_KEEP = [0.6, 0.4, 0.3, 0.9, 0.08, 0.7, 1, 0.3, 1, 1, 0.1, 0.3, 1, 0.9, 0.3, 1];
-const BASE_RATE = 2.4;     // m3/s of dug bank volume for a 20 t machine in soft soil
+const BASE_RATE = 4.6;     // m3/s of dug bank volume for a 20 t machine in soft soil
 const MAX_V = 512;
 const idxBuf = new Int32Array(MAX_V);
 const wantBuf = new Float32Array(MAX_V);
@@ -263,14 +263,14 @@ export class DigSystem {
     if (speed > 0.04) {
       const d1 = (vx * mx + vy * my + vz * mz) / speed;
       const d2 = (vx * tx + vy * ty + vz * tz) / (speed * tl);
-      scoop = clamp(0.2 + 1.3 * Math.max(d1, d2 * 0.7), 0, 1) * (dig.scoop ?? 1);
+      scoop = clamp(0.08 + 1.4 * Math.max(d1, d2 * 0.6), 0, 1) * (dig.scoop ?? 1);
     }
     const power = machine.cls.power * (dig.cutPower ?? 1) * (0.6 + 0.4 * S) ;
     const res = this._sweep(dt, M, dig, S, 'bucket', power, att);
     o.hardPen = Math.max(o.hardPen, res.hardPen);
     if (res.hardPen > 0.02) { o.hard = Math.min(1, res.hardPen * 6) * Math.min(1, speed / 1.5 + 0.2); }
     if (res.hardPen > 0.04 && speed > 0.8) this._clang(machine, M, dig, speed);
-    let resistance = clamp(res.pen / 0.14, 0, 1) * 0.9;
+    let resistance = clamp(res.pen / 0.24, 0, 1) * 0.82;
     if (res.n) {
       o.dig = clamp(res.vBank / (dt * 1.5) * 0.8, 0, 1);
       o.mat = hf.surfaceMatAt(res.cx, res.cz);
@@ -348,8 +348,20 @@ export class DigSystem {
     const sc = Math.hypot(e[0], e[1], e[2]);
     const my = (e[1] * mo[0] + e[5] * mo[1] + e[9] * mo[2]) / sc;
     const mx = (e[0] * mo[0] + e[4] * mo[1] + e[8] * mo[2]) / sc, mz = (e[2] * mo[0] + e[6] * mo[1] + e[10] * mo[2]) / sc;
-    // mouth faces up (my>0) -> holds; sideways/down -> pours
-    const k = smoothstep(0.2, -0.6, my);
+    // soil stays in the bucket until the mouth is tipped well past horizontal; a fuller bucket spills earlier
+    const cap = dig.capacity * S ** 3;
+    const f = cap > 0 ? this.load.total / cap : 1;
+    const th = clamp(-0.12 - (1 - Math.min(1, f)) * 0.5 + Math.max(0, f - 1) * 0.6, -0.6, 0.1);
+    let k = smoothstep(th + 0.1, th - 0.42, my);
+    // the lowest lip of the mouth
+    const p = dig.profile;
+    const T = p[0], R = p[p.length - 1];
+    _v.set(0, T[1], -T[0]).applyMatrix4(M); const tyW = _v.y, txW = _v.x, tzW = _v.z;
+    _w.set(0, R[1], -R[0]).applyMatrix4(M); const ryW = _w.y;
+    const lip = tyW < ryW ? T : R;
+    // while the lip is buried in the ground the terrain supports the load
+    const lyW = Math.min(tyW, ryW);
+    if (lyW < this.hf.heightAt(tyW < ryW ? txW : _w.x, tyW < ryW ? tzW : _w.z) + 0.03) k *= 0.12;
     if (k <= 0.001) { this.out.pour = 0; return; }
     const qMax = 1.6 * S ** 3 * (dig.pourRate ?? 1);
     let vol = Math.min(this.load.total, qMax * k * dt * (0.4 + 0.6 * Math.min(1, this.load.total / (0.15 * S ** 3 + 0.01))));
@@ -359,12 +371,6 @@ export class DigSystem {
     const nClods = Math.max(1, Math.round(vol / clod));
     const per = vol / nClods;
     const prev = att._hasPrev ? att._prevM : M;
-    const p = dig.profile;
-    const T = p[0], R = p[p.length - 1];
-    // choose the lower lip
-    _v.set(0, T[1], -T[0]).applyMatrix4(M); const tyW = _v.y;
-    _w.set(0, R[1], -R[0]).applyMatrix4(M); const ryW = _w.y;
-    const lip = tyW < ryW ? T : R;
     const hw = dig.width * 0.5 * 0.92;
     const deb = this.fx.debris;
     for (let i = 0; i < nClods; i++) {
