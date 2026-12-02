@@ -6,6 +6,7 @@ export const CAM_MODES = ['Cab', 'Chase', 'Orbit', 'Overhead', 'Tool'];
 
 const _p = new THREE.Vector3();
 const _q = new THREE.Quaternion();
+const _hq = new THREE.Quaternion();     // the cab's world rotation (kept apart from the scratch quaternion _q)
 const _e = new THREE.Euler();
 const _t = new THREE.Vector3();
 const _l = new THREE.Vector3();
@@ -31,6 +32,7 @@ export class CameraRig {
     this.smooth = new THREE.Vector3();
     this.firstFrame = true;
     this.sway = 0;
+    this.shT = 0; this.kick = 0;
   }
   setMode(m) {
     this.mode = ((m % CAM_MODES.length) + CAM_MODES.length) % CAM_MODES.length;
@@ -67,7 +69,7 @@ export class CameraRig {
     if (this.mode === 1 && this.idle > 5) { this.orbitYaw = damp(this.orbitYaw, 0.65, 0.4, dt); this.orbitPitch = damp(this.orbitPitch, 0.36, 0.4, dt); }
     if (input.take && input.take('resetView')) { this.headYaw = this.headPitch = 0; this.orbitYaw = 0.65; this.orbitPitch = 0.36; this.fov = this.settings.get('fov'); }
 
-    const hq = _q;
+    const hq = _hq;
     machine.house.getWorldQuaternion(hq);
     _e.setFromQuaternion(hq, 'YXZ');
     const houseYaw = _e.y;
@@ -82,46 +84,48 @@ export class CameraRig {
     // field of view
     const fovT = this.mode === 0 ? this.fov : this.settings.get('fov') + 4;
     if (Math.abs(cam.fov - fovT) > 0.01) { cam.fov = damp(cam.fov, fovT, 8, dt); cam.updateProjectionMatrix(); }
-    // shake
+    // vibration: smooth (sum of slow sines) instead of per-frame noise, so the picture hums rather than jitters
     const sh = this.settings.get('gameplay.shake') * this.shake;
-    if (sh > 0.001) {
-      const a = sh * (this.mode === 0 ? 1 : 0.4);
-      cam.position.x += (Math.random() - 0.5) * 0.012 * a; cam.position.y += (Math.random() - 0.5) * 0.012 * a; cam.position.z += (Math.random() - 0.5) * 0.012 * a;
-      cam.rotation.x += (Math.random() - 0.5) * 0.006 * a; cam.rotation.z += (Math.random() - 0.5) * 0.004 * a;
+    this.kick = Math.max(0, this.kick - dt * 3.2);
+    if (sh > 0.001 || this.kick > 0.001) {
+      const t = (this.shT += dt), a = (sh + this.kick) * (this.mode === 0 ? 1 : 0.35);
+      const n1 = Math.sin(t * 17.3) * 0.6 + Math.sin(t * 9.1 + 1.7) * 0.4, n2 = Math.sin(t * 13.7 + 0.6) * 0.6 + Math.sin(t * 7.3 + 2.9) * 0.4, n3 = Math.sin(t * 11.1 + 4.1) * 0.7 + Math.sin(t * 5.9) * 0.3;
+      cam.position.x += n1 * 0.0030 * a; cam.position.y += n2 * 0.0030 * a; cam.position.z += n3 * 0.0030 * a;
+      cam.rotateX(n2 * 0.0016 * a); cam.rotateZ(n1 * 0.0010 * a);
     }
     this.firstFrame = false;
   }
 
+  /**
+   * In-cab view. The eye is bolted to the cab, so the view turns, tilts and rolls with the house exactly like sitting in it.
+   * Yaw is never steered automatically; only the pitch eases toward the height of the working tool (strength = "Look at tool").
+   */
   _cab(dt, machine, world, hq) {
-    const cam = this.camera, s = machine.s;
+    const cam = this.camera;
     machine.eye.getWorldPosition(this.pos);
-    // bucket tracking
     const track = this.settings.get('gameplay.headTrack');
-    let ty = 0, tp = -0.05;
-    if (track > 0.01) {
-      const att = machine.attachment;
-      if (att) {
-        att.group.updateWorldMatrix(true, false);
-        _t.set(0, att.trackY ?? -1.0, 0).applyMatrix4(att.group.matrixWorld);
-        _l.copy(_t);
-        machine.house.worldToLocal(_l);
-        const ex = machine.eye.position;
-        const dx = _l.x - ex.x, dy = _l.y - ex.y, dz = _l.z - ex.z;
-        const horiz = Math.hypot(dx, dz);
-        const front = smoothstep(-0.2, 0.9, -dz / Math.max(0.5, horiz));
-        const yawT = -Math.atan2(dx, -dz), pitchT = Math.atan2(dy, horiz);
-        ty = clamp(yawT, -1.1, 1.1) * track * front + (-0.0) * (1 - front);
-        tp = clamp(pitchT + 0.06, -1.0, 0.42) * track * front - 0.05 * (1 - front);
-      }
+    let target = -0.06;                                   // resting glance: slightly down
+    const att = machine.attachment;
+    if (track > 0.01 && att) {
+      att.tipWorld(_t);
+      _l.copy(_t);
+      machine.house.worldToLocal(_l);                     // cab frame: forward is -z, up is +y
+      const ex = machine.eye.position;
+      const dy = _l.y - ex.y, ahead = Math.max(0.0, -(_l.z - ex.z)), side = _l.x - ex.x;
+      const horiz = Math.max(0.8, Math.hypot(ahead, side));
+      const raw = Math.atan2(dy, horiz) + 0.05;
+      target = clamp(raw, -1.05, 0.42) * track + target * (1 - track);
     }
-    // look into the swing a little
-    const swayT = clamp(s.vSwing * 0.22, -0.3, 0.3);
-    this.sway = damp(this.sway, swayT, 3, dt);
-    this.trackYaw = damp(this.trackYaw, ty, this.firstFrame ? 100 : 3.2, dt);
-    this.trackPitch = damp(this.trackPitch, tp, this.firstFrame ? 100 : 3.2, dt);
-    const yaw = clamp(this.headYaw, -2.1, 2.1) + this.trackYaw + this.sway;
+    // ease toward the tool height; a dead band keeps tiny bucket jiggles from moving the picture
+    if (this.firstFrame) this.trackPitch = target;
+    else {
+      const err = target - this.trackPitch, dead = 0.012;
+      const e = Math.abs(err) < dead ? 0 : err - Math.sign(err) * dead;
+      this.trackPitch += e * (1 - Math.exp(-2.6 * dt));
+    }
+    const yaw = clamp(this.headYaw, -2.2, 2.2);
     const pitch = clamp(this.headPitch, -1.2, 1.0) + this.trackPitch;
-    _e.set(clamp(pitch, -1.25, 1.1), yaw, 0, 'YXZ');
+    _e.set(clamp(pitch, -1.3, 1.15), yaw, 0, 'YXZ');
     _q.setFromEuler(_e);
     cam.position.copy(this.pos);
     cam.quaternion.copy(hq).multiply(_q);

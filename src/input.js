@@ -113,7 +113,7 @@ export class Input {
     if (!d || d.id !== e.pointerId) return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     d.x = e.clientX; d.y = e.clientY;
-    const k = (d.touch ? 0.0052 : 0.0038) * this.settings.get('controls.lookSpeed') * (this.settings.get('controls.invertLook') ? -1 : 1);
+    const k = (d.touch ? 0.0040 : 0.0038) * this.settings.get('controls.lookSpeed') * (this.settings.get('controls.invertLook') ? -1 : 1);
     this.look.dx += dx * k; this.look.dy += dy * k * (this.settings.get('controls.invertLook') ? 1 : 1);
   }
   _pup(e) {

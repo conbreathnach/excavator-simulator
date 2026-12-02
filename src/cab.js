@@ -39,8 +39,10 @@ export function buildCab(color = 0xf2b705, accent = 0x222426) {
   b.box(1.12, 0.07, 1.8, DARKER, cx, 0.31, cz);
   b.box(1.0, 0.012, 1.55, 0x0e0f10, cx, 0.352, cz);
   // roof (body colour) and headliner
-  b.box(1.2, 0.07, 1.62, color, cx, 2.07, -0.86);
-  b.box(1.1, 0.02, 1.5, GREY, cx, 2.02, -0.86);
+  // the front half of the roof is a glass skylight so the operator can follow a raised boom; only the rear half is solid
+  b.box(1.2, 0.07, 0.82, color, cx, 2.07, -0.48);
+  b.box(1.1, 0.02, 0.74, GREY, cx, 2.02, -0.48);
+  b.box(1.1, 0.05, 0.07, DARK, cx, 2.045, -0.92);                    // cross member between roof and skylight
   b.box(1.2, 0.05, 0.32, color, cx, 2.05, -1.84, -0.13, 0, 0);   // visor
   // pillars
   const P = (x, z, h = yt - yb, w = 0.06, d = 0.06, col = DARK) => b.box(w, h, d, col, x, yb + h / 2, z);
@@ -103,7 +105,7 @@ export function buildCab(color = 0xf2b705, accent = 0x222426) {
   gb.plane(zr - zf - 0.06, 1.22, gc, x0, 1.4, cz, 0, -Math.PI / 2, 0);                  // left, normal -x
   gb.plane(zr - zf - 0.06, 1.22, gc, x1, 1.4, cz, 0, Math.PI / 2, 0);                   // right, normal +x
   gb.plane(x1 - x0 - 0.06, 0.9, gc, cx, 1.5, zr, 0, 0, 0);                              // rear, normal +z
-  gb.plane(x1 - x0 - 0.06, 0.38, gc, cx, 2.03, -1.64, Math.PI / 2 + 0.0, 0, 0);       // skylight (normal +y after rot)
+  gb.plane(x1 - x0 - 0.06, 0.86, gc, cx, 2.035, -1.36, Math.PI / 2 + 0.0, 0, 0);       // skylight (normal +y after rot)
   root.add(gb.build());
 
   // ---- animated parts

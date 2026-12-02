@@ -217,8 +217,8 @@ export class UI {
         ['toggle', 'controls.vibration', 'Controller vibration', null],
         ['range', 'controls.lookSpeed', 'Look speed', 0.3, 2.5, 0.05],
         ['toggle', 'controls.invertLook', 'Invert look', null],
-        ['range', 'gameplay.headTrack', 'Operator head follows bucket', 0, 1, 0.05],
-        ['range', 'gameplay.shake', 'Camera shake', 0, 1.5, 0.05],
+        ['range', 'gameplay.headTrack', 'Cab view looks at tool height', 0, 1, 0.05],
+        ['range', 'gameplay.shake', 'Engine vibration', 0, 1.5, 0.05],
       ],
       Gameplay: [
         ['select', 'gameplay.units', 'Units', [['metric', 'Metric (m, km/h)'], ['imperial', 'Imperial (ft, mph)']], () => G.applyUiSettings()],

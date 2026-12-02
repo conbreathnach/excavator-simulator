@@ -384,7 +384,8 @@ class Game {
     world.update(dt, c, this.camera.position);
     this.driven += Math.hypot(m.s.x - before.x, m.s.z - before.z);
     // ---- camera
-    rig.shake = (m.s.engineOn ? 0.18 : 0) + (world.dig.out.hammer ? 0.9 : 0) + world.dig.out.dig * 0.3 + Math.min(1, Math.abs(m.s.speed)) * 0.15 + (m.s.blocked > 0 ? 0.5 : 0) + world.dig.out.hit * 0.8;
+    rig.shake = (m.s.engineOn ? 0.12 : 0) + (world.dig.out.hammer ? 0.55 : 0) + world.dig.out.dig * 0.22 + Math.min(1, Math.abs(m.s.speed)) * 0.12 + (m.s.blocked > 0 ? 0.3 : 0);
+    if (world.dig.out.hit > 0.3) rig.kick = Math.max(rig.kick, world.dig.out.hit * 0.9);
     rig.update(dt, m, input, world);
     this.camera.updateMatrixWorld(true);
     world.visuals(dt, this.camera.position, this.camera);
