@@ -14,7 +14,7 @@ import { Trucks } from './trucks.js';
 import { Excavator } from './excavator.js';
 import { MapCtx } from './mapgen.js';
 import { MAP_BY_ID } from './maps.js';
-import { makeAttachment } from './attachments.js';
+import { makeLoadout } from './loadout.js';
 import { Rand, clamp, wrapAngle } from './util.js';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -114,7 +114,7 @@ export class World {
     this.machine = new Excavator(machineOpts);
     this.scene.add(this.machine.root);
     this.machine.placeAt(this.spawn.x, this.spawn.z, this.spawn.yaw, hf);
-    this.machine.setAttachment(makeAttachment(machineOpts.attachment || 'gp'));
+    this.machine.setAttachment(makeLoadout(machineOpts.loadout));
     this.dig.clearLoad();
     this.machineCtx = { terrain: hf, world: this, blocked: (x, z, yaw, m) => this.machineBlocked(x, z, yaw, m), jointBlocked: (m) => this.jointBlocked(m), toolPen: (m, out) => this.toolPen(m, out) };
     this.kinUsed = 0; this.attKinUsed = 0;
@@ -217,18 +217,21 @@ export class World {
     const c = Math.cos(yaw), s = Math.sin(yaw);
     // water depth at the track corners
     if (hf.waterLevel > -1000) {
-      for (const [lx, lz] of [[-1.3, -2.1], [1.3, -2.1], [-1.3, 2.1], [1.3, 2.1], [0, 0]]) {
+      const gxw = m.geom.gauge / 2, gzw = m.geom.trackLen / 2 + 0.25;
+      for (const [lx, lz] of [[-gxw, -gzw], [gxw, -gzw], [-gxw, gzw], [gxw, gzw], [0, 0]]) {
         const px = x + lx * S * c + lz * S * s, pz = z - lx * S * s + lz * S * c;
         if (hf.waterLevel - hf.heightAt(px, pz) > 0.95 * S) return true;
       }
     }
     const y = m.s.y;
-    // tracks footprint
-    if (this.physics.footprintStatic(x, z, (G_HALF_W) * S, 2.45 * S, yaw, y + 0.1, y + 1.15 * S)) return true;
+    // undercarriage footprint
+    const gm = m.geom;
+    if (this.physics.footprintStatic(x, z, gm.footHW * S, gm.footHL * S, yaw, y + 0.1, y + 1.15 * S)) return true;
     // house footprint (tail swing)
     const hy = yaw + m.s.swing;
     const hs = Math.sin(hy), hc = Math.cos(hy);
-    if (this.physics.footprintStatic(x + hs * 0.55 * S, z + hc * 0.55 * S, 1.65 * S, 2.8 * S, hy, y + 1.2 * S, y + 3.3 * S)) return true;
+    const hcz = (gm.houseFront + gm.houseRear) / 2, hhl = (gm.houseRear - gm.houseFront) / 2 + 0.15;
+    if (this.physics.footprintStatic(x + hs * hcz * S, z + hc * hcz * S, (gm.houseHW + 0.1) * S, hhl * S, hy, y + 1.2 * S, y + (3.3 + gm.cabRise) * S)) return true;
     // truck
     const fp = this.trucks.footprint();
     if (fp) {
@@ -245,11 +248,12 @@ export class World {
     if (!att || !att.groundBlock || !att.collisionPoints) return null;
     const hf = this.hf, S = m.S, pts = att.collisionPoints, P = this._jp || (this._jp = new THREE.Vector3());
     out.length = pts.length;
-    m.toolMount.updateWorldMatrix(true, false);
+    att.group.updateWorldMatrix(true, false);
+    const fe = att.group.matrixWorld.elements, fs = Math.hypot(fe[0], fe[1], fe[2]);
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
-      P.set(p[0], p[1], p[2]).applyMatrix4(m.toolMount.matrixWorld);
-      out[i] = hf.heightAt(P.x, P.z) - (P.y - (p[3] ?? 0.2) * S);
+      P.set(p[0], p[1], p[2]).applyMatrix4(att.group.matrixWorld);
+      out[i] = hf.heightAt(P.x, P.z) - (P.y - (p[3] ?? 0.2) * fs);
     }
     return out;
   }
@@ -262,19 +266,23 @@ export class World {
     const ph = this.physics;
     const P = this._jp || (this._jp = new THREE.Vector3());
     const test = (grp, x, y, z, r) => {
+      const ge = grp.matrixWorld.elements;
       P.set(x, y, z).applyMatrix4(grp.matrixWorld);
-      const tag = ph.pointStatic(P.x, P.y, P.z, r * S);
+      const tag = ph.pointStatic(P.x, P.y, P.z, r * Math.hypot(ge[0], ge[1], ge[2]));
       if (tag) { if (tag === 'utility') this._utilityStrike(P); return true; }
-      return this.trucks.hitPoint ? this.trucks.hitPoint(P.x, P.y, P.z, r * S) : false;
+      return this.trucks.hitPoint ? this.trucks.hitPoint(P.x, P.y, P.z, r * Math.hypot(ge[0], ge[1], ge[2])) : false;
     };
-    for (const z of [-1.8, -3.2, -4.6]) if (test(m.boom, 0, 0.5, z, 0.3)) return true;
-    for (const z of [-0.5, -1.5, -2.5]) if (test(m.arm, 0, 0, z, 0.28)) return true;
+    const gm = m.geom;
+    for (const f of [0.32, 0.56, 0.81]) if (test(m.boom, 0, 0.5, -gm.boomLen * f, 0.3)) return true;
+    for (const f of [0.17, 0.5, 0.85]) if (test(m.arm, 0, 0, -gm.armLen * f, 0.28)) return true;
     // tool
     const att = m.attachment;
     const pts = att && att.collisionPoints ? att.collisionPoints : DEFAULT_TOOL_POINTS;
-    for (const p of pts) if (test(m.toolMount, p[0], p[1], p[2], p[3] ?? 0.2)) return true;
+    const toolFrame = att ? att.group : m.toolMount;
+    for (const p of pts) if (test(toolFrame, p[0], p[1], p[2], p[3] ?? 0.2)) return true;
+    if (att && att.adapter) for (const p of att.adapter.collisionPoints) if (test(att.adapter.group, p[0], p[1], p[2], p[3] ?? 0.2)) return true;
     // tail swing
-    for (const [x, y, z] of [[1.4, 0.9, 2.7], [-1.4, 0.9, 2.7], [0, 0.9, 2.95], [1.5, 0.6, -1.8], [-1.6, 0.6, -1.7]]) if (test(m.house, x, y, z, 0.3)) return true;
+    for (const [x, y, z] of [[1.4, 0.9, gm.tailZ + 0.08], [-1.4, 0.9, gm.tailZ + 0.08], [0, 0.9, gm.tailZ + 0.33], [1.5, 0.6, -1.8], [-1.6, 0.6, -1.7]]) if (test(m.house, x, y, z, 0.3)) return true;
     return false;
   }
 

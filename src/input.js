@@ -85,6 +85,10 @@ export class Input {
       case 'KeyG': break;
       case 'KeyF': break;
       case 'Home': j.add('resetView'); break;
+      case 'BracketLeft': if (this.gameActive) j.add('adapterPrev'); break;
+      case 'BracketRight': if (this.gameActive) j.add('adapterNext'); break;
+      case 'Minus': if (this.gameActive) j.add('sizeDown'); break;
+      case 'Equal': if (this.gameActive) j.add('sizeUp'); break;
       case 'F2': j.add('photo'); break;
       case 'F8': j.add('shot'); break;
       case 'F9': j.add('perf'); break;

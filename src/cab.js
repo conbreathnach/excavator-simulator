@@ -29,7 +29,8 @@ function travelLever() {
   return g;
 }
 
-export function buildCab(color = 0xf2b705, accent = 0x222426) {
+export function buildCab(color = 0xf2b705, accent = 0x222426, opts = {}) {
+  const canopy = !!opts.canopy;
   const root = new THREE.Group();
   root.name = 'cab';
   const b = new Builder();
@@ -56,8 +57,14 @@ export function buildCab(color = 0xf2b705, accent = 0x222426) {
   b.box(0.06, 0.06, zr - zf, DARK, x0, yt - 0.02, cz); b.box(0.06, 0.06, zr - zf, DARK, x1, yt - 0.02, cz);
   b.box(0.06, 0.07, zr - zf, DARK, x0, 0.74, cz); b.box(0.06, 0.07, zr - zf, DARK, x1, 0.74, cz);   // beltlines
   // lower side panels + rear wall
-  b.box(0.05, 0.42, zr - zf, color, x0, 0.55, cz); b.box(0.05, 0.42, zr - zf, color, x1, 0.55, cz);
-  b.box(x1 - x0, 0.7, 0.05, color, cx, 0.7, zr);
+  if (!canopy) {
+    b.box(0.05, 0.42, zr - zf, color, x0, 0.55, cz); b.box(0.05, 0.42, zr - zf, color, x1, 0.55, cz);
+    b.box(x1 - x0, 0.7, 0.05, color, cx, 0.7, zr);
+  } else {
+    // open ROPS canopy: just low sills and a rear guard
+    b.box(0.05, 0.2, zr - zf, color, x0, 0.45, cz); b.box(0.05, 0.2, zr - zf, color, x1, 0.45, cz);
+    b.box(x1 - x0, 0.3, 0.05, color, cx, 0.5, zr);
+  }
   b.box(x1 - x0, 0.06, 0.06, DARK, cx, yt - 0.02, zr);
   // door handle + hinge, mirrors
   b.box(0.04, 0.03, 0.14, 0x9aa0a6, x0 - 0.04, 1.0, -0.62);
@@ -106,7 +113,8 @@ export function buildCab(color = 0xf2b705, accent = 0x222426) {
   gb.plane(zr - zf - 0.06, 1.22, gc, x1, 1.4, cz, 0, Math.PI / 2, 0);                   // right, normal +x
   gb.plane(x1 - x0 - 0.06, 0.9, gc, cx, 1.5, zr, 0, 0, 0);                              // rear, normal +z
   gb.plane(x1 - x0 - 0.06, 0.86, gc, cx, 2.035, -1.36, Math.PI / 2 + 0.0, 0, 0);       // skylight (normal +y after rot)
-  root.add(gb.build());
+  if (!canopy) root.add(gb.build());
+  else { const sky = new Builder(); sky.plane(x1 - x0 - 0.06, 0.86, 0xa8c8d8, cx, 2.035, -1.36, Math.PI / 2, 0, 0); root.add(sky.build()); }
 
   // ---- animated parts
   const parts = { lamps };

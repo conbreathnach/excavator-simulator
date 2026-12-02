@@ -1,6 +1,7 @@
 // DOM UI: menus, settings, HUD, toasts, tips and on-screen touch controls.
 import { MAPS } from './maps.js';
-import { ATTACHMENTS } from './attachments.js';
+import { ATTACHMENTS, TOOL_SIZES } from './attachments.js';
+import { ADAPTERS } from './adapters.js';
 import { MACHINES, LIVERIES } from './machine-geom.js';
 import { WEATHER_LIST } from './sky.js';
 import { CAM_MODES } from './camera.js';
@@ -350,17 +351,30 @@ export class UI {
 
   buildAttach(r) {
     const s = this.screen('attach', 'page attachpage');
-    s.append(this.header('Attachments', 'Quick coupler - swap tools in a second.'));
+    s.append(this.header('Quick coupler', 'Pick a coupler, a tool and a size - they stack, so pallet forks on a tiltrotator work.'));
+    this.adCards = {}; this.szChips = {}; this.attCards = {};
+    const adRow = h('div', { class: 'chiprow' });
+    for (const a of ADAPTERS) { const c = h('button', { class: 'nav chipbtn', title: a.desc, onclick: () => this.game.changeLoadout({ adapter: a.id }, { resume: false }) }, a.name); this.adCards[a.id] = c; adRow.append(c); }
+    const szRow = h('div', { class: 'chiprow' });
+    TOOL_SIZES.forEach((z, i) => { const c = h('button', { class: 'nav chipbtn small', onclick: () => this.game.changeLoadout({ size: i }, { resume: false }) }, z.label); this.szChips[i] = c; szRow.append(c); });
+    this.loadoutInfo = h('div', { class: 'sub2 loadoutinfo' });
     const grid = h('div', { class: 'cards attgrid' });
-    this.attCards = {};
     ATTACHMENTS.forEach((a, i) => {
-      const c = h('button', { class: 'nav card att', onclick: () => this.game.changeAttachment(a.id) },
+      const c = h('button', { class: 'nav card att', onclick: () => this.game.changeLoadout({ tool: a.id }, { resume: false }) },
         h('div', { class: 'key' }, i < 10 ? String((i + 1) % 10 || 10) : ''), h('div', { class: 'ico' }, a.icon), h('div', { class: 'cn' }, a.name), h('div', { class: 'cd' }, a.desc));
       this.attCards[a.id] = c; grid.append(c);
     });
-    s.append(grid, h('div', { class: 'row' }, h('button', { class: 'nav', onclick: () => this.game.setBenchmark() }, '📏 Set grade benchmark here'), h('button', { class: 'nav', onclick: () => this.game.clearBenchmark() }, 'Clear benchmark')));
+    s.append(h('div', { class: 'sub2' }, 'Coupler  ([ ] to cycle)'), adRow, h('div', { class: 'sub2' }, 'Tool size  (- / + to change)'), szRow, this.loadoutInfo, h('div', { class: 'sub2' }, 'Tool'), grid,
+      h('div', { class: 'row' }, h('button', { class: 'nav primary', onclick: () => this.game.resume() }, '▶  Back to work'), h('button', { class: 'nav', onclick: () => this.game.setBenchmark() }, '📏 Set grade benchmark here'), h('button', { class: 'nav', onclick: () => this.game.clearBenchmark() }, 'Clear benchmark')));
   }
-  refreshAttach(cur) { for (const id in this.attCards) this.attCards[id].classList.toggle('sel', id === cur); }
+  refreshLoadout(l) {
+    if (!l || !this.attCards) return;
+    for (const id in this.attCards) this.attCards[id].classList.toggle('sel', id === l.tool);
+    for (const id in this.adCards) this.adCards[id].classList.toggle('sel', id === l.adapter);
+    for (const i in this.szChips) this.szChips[i].classList.toggle('sel', +i === l.size);
+    const w = this.game.world, att = w && w.machine.attachment;
+    if (this.loadoutInfo && att) this.loadoutInfo.textContent = att.name;
+  }
 
   // -------------------------------------------------------------------- HUD
   buildHUD(r) {
@@ -507,7 +521,7 @@ export class UI {
     this.focusFirst();
     if (id === 'settings') this.showTab(this.tabName || 'Graphics');
     if (id === 'controls') this.refreshControls();
-    if (id === 'attach') this.refreshAttach(this.settings.get('attachment'));
+    if (id === 'attach') this.refreshLoadout(this.settings.get('loadout'));
     if (id === 'menu') {
       const st = this.settings.get('stats') || {};
       const life = st.dug > 0.5 ? '  ·  Lifetime: ' + this.fmtVol(st.dug) + ' moved, $' + Math.round(st.earned || 0) + ' earned' : '';

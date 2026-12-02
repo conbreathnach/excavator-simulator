@@ -7,7 +7,8 @@ import { UI } from './ui.js';
 import { World } from './world.js';
 import { CameraRig, CAM_MODES } from './camera.js';
 import { Minimap } from './minimap.js';
-import { makeAttachment, ATTACHMENTS } from './attachments.js';
+import { ATTACHMENTS, TOOL_SIZES } from './attachments.js';
+import { ADAPTERS, makeLoadout, normalizeLoadout } from './loadout.js';
 import { MAPS, MAP_BY_ID } from './maps.js';
 import { MATS, MAT } from './terrain-data.js';
 import { G } from './machine-geom.js';
@@ -99,7 +100,7 @@ class Game {
     const world = new World(this.scene, this.renderer, q);
     this.world = null;
     const t0 = performance.now();
-    await world.build(mapId, seed, { cls: S.get('machine.cls'), livery: S.get('machine.livery'), attachment: S.get('attachment') }, (p, m) => this.ui.setLoading(p, m));
+    await world.build(mapId, seed, { cls: S.get('machine.cls'), livery: S.get('machine.livery'), loadout: S.get('loadout') }, (p, m) => this.ui.setLoading(p, m));
     this.world = world;
     this.loaded = { map: mapId, seed, cls: S.get('machine.cls'), livery: S.get('machine.livery'), quality: S.get('quality') };
     // map defaults for time / weather unless the player overrides them
@@ -117,7 +118,7 @@ class Game {
     this.benchmark = null; this.driven = 0; this.dumpedFlag = false;
     this.lastStats = { dug: 0, earned: 0 };
     this.needsRebuild = false;
-    this.ui.refreshAttach(S.get('attachment'));
+    this.ui.refreshLoadout(S.get('loadout'));
     this.buildMs = performance.now() - t0;
     this.minimap.version = -1; this.minimap.t = 1;          // redraw immediately for the new site
     this.applyQuality(false);
@@ -246,9 +247,14 @@ class Game {
     this.rig.firstFrame = true;
     if (!quiet) this.ui.toast('Machine reset to the work pad', 'info');
   }
-  changeAttachment(id) {
-    const w = this.world, m = w.machine;
-    if (m.attachment && m.attachment.id === id) { this.resume(); return; }
+  /** Swap the quick-coupler stack: any of adapter / tool / size. Spills the bucket load first. */
+  changeLoadout(patch = {}, opts = {}) {
+    const S = this.settings, w = this.world, m = w.machine;
+    const cur = normalizeLoadout(S.get('loadout'));
+    const next = normalizeLoadout({ ...cur, ...patch });
+    const same = next.adapter === cur.adapter && next.tool === cur.tool && next.size === cur.size && m.attachment && m.attachment.loadout &&
+      m.attachment.loadout.adapter === next.adapter && m.attachment.loadout.tool === next.tool && m.attachment.loadout.size === next.size;
+    if (same) { if (opts.resume !== false) this.resume(); return; }
     // spill any load under the tool
     const dig = w.dig;
     if (dig.load.total > 0.001) {
@@ -257,16 +263,21 @@ class Game {
       w.hf.deposit(v.x, v.z, dig.load.total, dig.dominantMat());
       dig.clearLoad();
     }
-    m.setAttachment(makeAttachment(id));
-    this.settings.set('attachment', id);
+    m.setAttachment(makeLoadout(next));
+    m.updateKinematics(); m.syncRoot();
+    S.set('loadout', next);
     this.audio.ui('coupler');
-    const def = ATTACHMENTS.find((a) => a.id === id);
-    this.ui.toast(`${def.icon}  ${def.name} fitted`, 'info');
-    this.ui.refreshAttach(id);
+    if (!opts.quiet) {
+      const def = ATTACHMENTS.find((a) => a.id === next.tool);
+      this.ui.toast(`${def.icon}  ${m.attachment.name} fitted`, 'info');
+    }
+    this.ui.refreshLoadout(next);
     this.ui.setHint(this.input.lastDevice, m.attachment);
-    this.resume();
-    this.input.gameActive = true;
+    if (opts.resume !== false) { this.resume(); this.input.gameActive = true; }
   }
+  changeAttachment(id) { this.changeLoadout({ tool: id }); }
+  cycleAdapter(dir) { const cur = normalizeLoadout(this.settings.get('loadout')); const i = ADAPTERS.findIndex((a) => a.id === cur.adapter); this.changeLoadout({ adapter: ADAPTERS[(i + dir + ADAPTERS.length) % ADAPTERS.length].id }, { resume: false }); }
+  cycleSize(dir) { const cur = normalizeLoadout(this.settings.get('loadout')); this.changeLoadout({ size: Math.max(0, Math.min(TOOL_SIZES.length - 1, cur.size + dir)) }, { resume: false }); }
   setBenchmark() {
     const w = this.world; if (!w) return;
     const v = new THREE.Vector3(); w.machine.attachment.tipWorld(v);
@@ -362,6 +373,10 @@ class Game {
     if (input.take('attachMenu')) { this.openAttach(); return; }
     if (input.take('travelSpeed')) { m.s.travelHi = !m.s.travelHi; this.ui.toast(m.s.travelHi ? 'Travel speed: HIGH' : 'Travel speed: LOW', 'info'); }
     for (let i = 1; i <= 10; i++) if (input.take('attach' + i)) { const a = ATTACHMENTS[i - 1]; if (a) this.changeAttachment(a.id); }
+    if (input.take('adapterPrev')) this.cycleAdapter(-1);
+    if (input.take('adapterNext')) this.cycleAdapter(1);
+    if (input.take('sizeDown')) this.cycleSize(-1);
+    if (input.take('sizeUp')) this.cycleSize(1);
     if (input.keys.has('Backquote') && !this._bqd) { this._bqd = true; this.setBenchmark(); } else if (!input.keys.has('Backquote')) this._bqd = false;
     if (input.take('perf')) { this.showFps = !this.showFps; }
     // ---- engine start timer + easy start
@@ -464,7 +479,7 @@ class Game {
     const tip = this._tip || (this._tip = new THREE.Vector3());
     att.tipWorld(tip);
     const orig = hf.origHeightAt(tip.x, tip.z);
-    const def = ATTACHMENTS.find((a) => a.id === att.id) || {};
+    const def = ATTACHMENTS.find((a) => a.id === (att.toolId || att.id)) || {};
     const capacity = att.dig && att.dig.pours ? att.dig.capacity * m.S ** 3 : 0;
     const tr = w.trucks;
     let warn = '';

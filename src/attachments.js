@@ -148,8 +148,8 @@ class Grabber {
     if (this.held || !world) return null;
     frame.updateWorldMatrix(true, false);
     _p.set(zone[0], zone[1], zone[2]).applyMatrix4(frame.matrixWorld);
-    const S = machine.S;
-    const rad = zone[3] * S;
+    const fe = frame.matrixWorld.elements;
+    const rad = zone[3] * Math.hypot(fe[0], fe[1], fe[2]);          // world scale of the frame: machine size x tool size
     let best = null, bd = 1e9;
     for (const b of world.physics.bodies) {
       if (!b.alive || b.grabbed || !b.user.grab || b.fixed) continue;
@@ -208,7 +208,7 @@ export class BucketAttachment extends Attachment {
     this.collisionPoints = profilePoints(o.profile, o.width);
     this.trackY = o.profile[0][1];
     this._makeHeap(o.profile, o.width);
-    this.hints = { activate: null, aux1: def.thumb ? ['Thumb close', 'Thumb open'] : null, aux2: null };
+    this.hints = { activate: def.thumb ? 'Thumb grip (tap)' : null, aux1: def.thumb ? ['Thumb close', 'Thumb open'] : null, aux2: null };
     if (def.thumb) this._makeThumb();
   }
   _makeHeap(prof, W) {
@@ -251,7 +251,9 @@ export class BucketAttachment extends Attachment {
   }
   update(dt, c, machine, ctx) {
     if (this.thumb) {
-      this.thumbOpen = clamp(this.thumbOpen + c.aux1 * dt * 0.9, 0, 1);
+      if (c.aux1) { this.thumbOpen = clamp(this.thumbOpen + c.aux1 * dt * 0.9, 0, 1); this.thumbGoal = null; }
+      else if (c.press) this.thumbGoal = this.thumbOpen > 0.5 ? 0 : 1;
+      if (this.thumbGoal != null) { this.thumbOpen = approach(this.thumbOpen, this.thumbGoal, dt * 0.9); if (this.thumbOpen === this.thumbGoal) this.thumbGoal = null; }
       const held = this.grabber.held;
       const minOpen = held ? 0.35 : 0;
       this.thumbOpen = Math.max(this.thumbOpen, minOpen);
@@ -264,50 +266,6 @@ export class BucketAttachment extends Attachment {
     }
   }
   release(force) { if (this.grabber) this.grabber.release(this.machine && this.machine.world); }
-}
-
-// ---------------------------------------------------------------- tiltrotator
-export class TiltRotator extends Attachment {
-  constructor(def) {
-    super(def);
-    // tilt group (about Z) -> rotator (about Y) -> bucket
-    this.tilt = new THREE.Group();
-    this.rot = new THREE.Group();
-    const top = new Builder();
-    top.cyl(0.2, 0.22, 0.2, DARK, 12, 0, -0.1, 0);
-    top.box(0.55, 0.14, 0.5, YEL, 0, -0.22, 0);
-    this.group.add(top.build());
-    this.group.add(this.tilt);
-    this.tilt.position.set(0, -0.28, 0);
-    const tb = new Builder();
-    tb.box(0.62, 0.3, 0.46, DARK, 0, -0.08, 0);
-    tb.cyl(0.07, 0.07, 0.5, EDGE, 8, 0.28, -0.05, 0.0, 'z'); tb.cyl(0.07, 0.07, 0.5, EDGE, 8, -0.28, -0.05, 0.0, 'z');
-    tb.cyl(0.26, 0.26, 0.14, STEEL, 14, 0, -0.28, 0);
-    this.tilt.add(tb.build());
-    this.tilt.add(this.rot);
-    this.rot.position.set(0, -0.36, 0);
-    const o = buildBucket({ width: 1.3, profile: scaleProfile(DITCH_PROFILE, 0.9, 0.95), teeth: 0, color: 0x424850 });
-    this.bucketGroup = o.group;
-    this.rot.add(o.group);
-    this.digFrame = this.rot;
-    this.profile = o.profile; this.width = o.width;
-    this.dig = { type: 'bucket', profile: o.profile, width: o.width, capacity: o.area * o.width * 0.9, cutPower: 0.9, pours: true };
-    this.colliderDefs = profileColliders(this.rot, o.profile, o.width);
-    this.collisionPoints = profilePoints(o.profile, o.width).map((p) => [p[0], p[1] - 0.65, p[2], p[3]]);
-    this.trackY = -1.15;
-    this.tiltA = 0; this.rotA = 0;
-    this.hints = { activate: null, aux1: ['Tilt left', 'Tilt right'], aux2: ['Rotate ↺', 'Rotate ↻'] };
-    this.heapBase = null;
-    this._makeHeap(o.profile, o.width);
-  }
-  _makeHeap(prof, W) { BucketAttachment.prototype._makeHeap.call(this, prof, W); }
-  setFill(frac, r, g, b) { BucketAttachment.prototype.setFill.call(this, frac, r, g, b); }
-  update(dt, c) {
-    this.tiltA = clamp(this.tiltA - c.aux1 * dt * 0.95, -0.8, 0.8);
-    this.rotA = wrapAngle(this.rotA + c.aux2 * dt * 1.5);
-    this.tilt.rotation.z = this.tiltA;
-    this.rot.rotation.y = this.rotA;
-  }
 }
 
 // -------------------------------------------------------------------- breaker
@@ -387,11 +345,14 @@ export class Grapple extends Attachment {
     this.collisionPoints = [[0, -0.6, 0, 0.3], [-0.5, -1.5, 0, 0.2], [0.5, -1.5, 0, 0.2], [0, -1.7, 0, 0.2]];
     this.colliderDefs = [[this.rot, 0, -0.45, 0, 0.45, 0.28, 0.36]];
     this.trackY = -1.5;
-    this.hints = { activate: null, aux1: ['Close jaws', 'Open jaws'], aux2: ['Rotate ↺', 'Rotate ↻'] };
+    this.hints = { activate: 'Grip (tap)', aux1: ['Close jaws', 'Open jaws'], aux2: ['Rotate ↺', 'Rotate ↻'] };
   }
   update(dt, c, machine, ctx) {
     const held = this.grabber.held;
-    this.open = clamp(this.open + c.aux1 * dt * 0.8, held ? 0.28 : 0, 1);
+    if (c.aux1) { this.open = clamp(this.open + c.aux1 * dt * 0.8, held ? 0.28 : 0, 1); this.openGoal = null; }
+    else if (c.press) this.openGoal = this.open > 0.5 ? 0 : 1;
+    if (this.openGoal != null) { this.open = approach(this.open, Math.max(this.openGoal, held ? 0.28 : 0), dt * 0.8); if (Math.abs(this.open - this.openGoal) < 1e-3 || (held && this.openGoal === 0 && this.open <= 0.281)) this.openGoal = null; }
+    this.open = clamp(this.open, held ? 0.28 : 0, 1);
     this.rotA = wrapAngle(this.rotA + c.aux2 * dt * 1.5);
     this.rot.rotation.y = this.rotA;
     const a = this.open * 0.95;
@@ -548,7 +509,7 @@ export class Magnet extends Attachment {
     if (on) {
       const frame = this.group;
       frame.updateWorldMatrix(true, false);
-      const S = machine.S;
+      const S = machine.S * (this.sz || 1);
       _p.set(0, -0.95, 0).applyMatrix4(frame.matrixWorld);
       const px = _p.x, py = _p.y, pz = _p.z;
       for (const b of world.physics.bodies) {
@@ -581,7 +542,6 @@ export const ATTACHMENTS = [
   { id: 'ditch', name: 'Grading Bucket', icon: '📐', desc: 'Wide smooth-lipped bucket for grading, leveling and cleaning ditches.', make: (d) => new BucketAttachment(d), bucket: { width: 2.0, profile: DITCH_PROFILE, teeth: 0, color: 0x424850 }, cutPower: 0.7 },
   { id: 'rock', name: 'Rock Bucket', icon: '🪨', desc: 'Reinforced bucket with long teeth. Slower to fill, but chews through gravel and rubble.', make: (d) => new BucketAttachment(d), bucket: { teeth: 4, toothLen: 0.34, toothW: 0.075, color: 0x2c3036, width: 1.1 }, cutPower: 1.45, capacity: 0.85 },
   { id: 'sieve', name: 'Sieve Bucket', icon: '🥁', desc: 'Skeleton bucket: soil falls through, rocks and clay stay. Great for clearing stones.', make: (d) => new BucketAttachment(d), bucket: { skeleton: true, teeth: 5 }, sieve: true, cutPower: 0.9, capacity: 0.9 },
-  { id: 'trt', name: 'Tiltrotator', icon: '🔄', desc: 'Tilts ±45° and rotates 360°. Grade slopes and dig in any direction.', make: (d) => new TiltRotator(d) },
   { id: 'breaker', name: 'Rock Breaker', icon: '🔨', desc: 'Hydraulic hammer. Breaks rock, concrete, asphalt and frozen ground. Hold activate.', make: (d) => new Breaker(d) },
   { id: 'grapple', name: 'Grapple', icon: '🦾', desc: 'Rotating sorting grapple for logs, pipes, crates and boulders.', make: (d) => new Grapple(d) },
   { id: 'auger', name: 'Earth Auger', icon: '🌀', desc: 'Drills neat round holes. Hold activate while lowering onto soft ground.', make: (d) => new Auger(d) },
@@ -590,7 +550,26 @@ export const ATTACHMENTS = [
   { id: 'forks', name: 'Pallet Forks', icon: '🏗️', desc: 'Slide the tines under pallets and lift them. Level the tines with the bucket lever and ride them along the ground.', make: (d) => new Forks(d) },
   { id: 'magnet', name: 'Lifting Magnet', icon: '🧲', desc: 'Hold activate to pick up steel pipes and drums.', make: (d) => new Magnet(d) },
 ];
-export function makeAttachment(id) {
+/** Tool sizes: a uniform scale of the whole tool (the machine's own size comes on top of this). */
+export const TOOL_SIZES = [
+  { id: 'xs', label: 'XS', k: 0.6 }, { id: 's', label: 'S', k: 0.8 }, { id: 'm', label: 'M', k: 1.0 }, { id: 'l', label: 'L', k: 1.25 }, { id: 'xl', label: 'XL', k: 1.5 },
+];
+
+function applyToolSize(att, sz) {
+  att.sz = sz;
+  if (Math.abs(sz - 1) < 1e-4) return att;
+  att.group.scale.setScalar(sz);
+  const d = att.dig;
+  if (d) {
+    if (d.capacity) d.capacity *= sz ** 3;
+    if (d.type === 'bucket') { d.cutPower = (d.cutPower ?? 1) * sz ** -0.4; d.pourRate = (d.pourRate ?? 1) * sz ** 3; }
+  }
+  return att;
+}
+
+export function makeAttachment(id, size = 1) {
   const d = ATTACHMENTS.find((a) => a.id === id) || ATTACHMENTS[0];
-  return d.make(d);
+  const att = d.make(d);
+  att.toolId = d.id;
+  return applyToolSize(att, size);
 }

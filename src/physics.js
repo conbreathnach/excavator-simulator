@@ -497,7 +497,7 @@ export class Physics {
     c.ny = nlx * ax[1] + nly * ay[1] + nlz * az[1];
     c.nz = nlx * ax[2] + nly * ay[2] + nlz * az[2];
     c.px = cx - c.nx * r; c.py = cy - c.ny * r; c.pz = cz - c.nz * r;
-    c.depth = depth; c.mu = 0.6; c.e = 0.15;
+    c.depth = depth; c.mu = kinematic ? 1.1 : 0.6; c.e = 0.15;
     if (kinematic) {
       // velocity of the box surface at the contact point
       const qxw = qx, qyw = qy, qzw = qz;

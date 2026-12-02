@@ -4,7 +4,7 @@ import { Builder } from './gfx.js';
 import { Cylinder3D, Link3D } from './hydraulics.js';
 import { TrackLoop } from './tracks.js';
 import { buildCab, drawMonitor } from './cab.js';
-import { G, MACHINES, LIVERIES, rot2, solveLinkage } from './machine-geom.js';
+import { G, MACHINES, LIVERIES, rot2, solveLinkage, makeGeom } from './machine-geom.js';
 import { clamp, damp, approach, DEG, wrapAngle, smoothstep } from './util.js';
 
 const STEEL = 0x30343a, DARK = 0x1d1f22, LIGHTSTEEL = 0x70767d, BLACK = 0x101112;
@@ -19,6 +19,8 @@ const SPD = { boomUp: 0.62, boomDown: 0.78, arm: 0.9, bucket: 1.25, swing: 0.95,
 export class Excavator {
   constructor(opts = {}) {
     this.cls = MACHINES[opts.cls] || MACHINES.standard;
+    this.geom = makeGeom(this.cls);
+    this.hasBlade = !!this.cls.blade;
     this.livery = LIVERIES.find((l) => l.id === opts.livery) || LIVERIES[0];
     this.S = this.cls.scale;
     this.root = new THREE.Group();
@@ -49,66 +51,85 @@ export class Excavator {
   // ------------------------------------------------------------------ build
   _build() {
     const { color, accent } = this.livery;
-    this._buildUnder();
+    const g = this.geom;
+    if (this.cls.under === 'wheels') this._buildUnderWheels(); else this._buildUnderTracks();
     this._buildHouse(color, accent);
     this._buildBoomArm(color, accent);
     this.model.add(this.under, this.house);
     this.eye = new THREE.Object3D();
-    this.eye.position.set(...G.eye);
+    this.eye.position.set(...g.eye);
     this.house.add(this.eye);
     this._buildLights();
-    // collider definitions in group-local (model) space: [group, cx,cy,cz, hx,hy,hz]
-    this.colliderDefs = [
-      [this.under, -1.3, 0.5, 0, 0.32, 0.5, 2.15],
-      [this.under, 1.3, 0.5, 0, 0.32, 0.5, 2.15],
-      [this.under, 0, 0.75, 0, 1.0, 0.3, 1.4],
-      [this.house, 0, 0.9, 0.7, 1.45, 0.65, 1.9],
-      [this.house, -1.05, 1.3, -0.95, 0.55, 0.75, 0.9],
-      [this.boom, 0, 0.55, -2.85, 0.27, 0.55, 2.9],
-      [this.arm, 0, 0.0, -1.5, 0.2, 0.3, 1.5],
-      [this.blade, 0, -0.02, -1.44, 1.55, 0.38, 0.1],
-    ];
+    this.colliderDefs = this._makeColliders();
   }
 
-  _buildUnder() {
-    const u = (this.under = new THREE.Group());
+  /** Kinematic collision boxes [group, cx,cy,cz, hx,hy,hz] in model units (they are pushed through the physics world). */
+  _makeColliders() {
+    const g = this.geom, kb = g.kb, ka = g.ka, rise = g.cabRise;
+    const defs = [];
+    if (this.cls.under === 'wheels') {
+      const wz = g.trackLen / 2;
+      for (const sx of [-1, 1]) for (const z of [-wz, wz]) defs.push([this.under, sx * g.gauge / 2, 0.62, z, 0.27, 0.62, 0.62]);
+      defs.push([this.under, 0, 0.82, 0, 1.15, 0.32, wz + 0.4]);
+    } else {
+      for (const sx of [-1, 1]) defs.push([this.under, sx * g.gauge / 2, 0.5, 0, g.padW / 2 + 0.02, 0.5, g.trackLen / 2 + 0.3]);
+      defs.push([this.under, 0, 0.75, 0, Math.min(1.0, g.gauge / 2 - g.padW / 2), 0.3, g.trackLen / 2 - 0.35]);
+    }
+    const hz0 = g.houseFront + 0.7, hz1 = g.houseRear;               // hood + counterweight (the cab is a separate box)
+    defs.push([this.house, 0, 0.9, (hz0 + hz1) / 2 + 0.2, 1.45, 0.65, (hz1 - hz0) / 2 - 0.2]);
+    defs.push([this.house, -1.05, 1.3 + rise, -0.95, 0.55, 0.75, 0.9]);
+    if (rise > 0) defs.push([this.house, -1.05, 0.3 + rise / 2, -0.95, 0.5, rise / 2 + 0.05, 0.85]);
+    defs.push([this.boom, 0, 0.55, -g.boomLen / 2, 0.27, 0.55, g.boomLen / 2 + 0.05]);
+    defs.push([this.arm, 0, 0.0, -g.armLen / 2, 0.2, 0.3, g.armLen / 2 + 0.02]);
+    if (this.hasBlade) defs.push([this.blade, 0, -0.02, -1.44, this.bladeW / 2, 0.38, 0.1]);
+    return defs;
+  }
+
+  // ------------------------------------------------------------------ undercarriage: tracks
+  _buildUnderTracks() {
+    const g = this.geom, u = (this.under = new THREE.Group());
     u.name = 'under';
     const b = new Builder();
-    const gx = G.gauge / 2;
-    const zF = -G.trackLen / 2, zR = G.trackLen / 2;
+    const gx = g.gauge / 2, TL = g.trackLen, pw = g.padW;
+    const zF = -TL / 2, zR = TL / 2;
     const cy = 0.51, R = 0.433;
     this.trackDims = { zF, zR, cy, R, gx };
+    const frameW = Math.min(0.5, pw * 0.78);
+    const steel = this.cls.rubber ? 0x2b2e33 : STEEL;
+    const nRoll = Math.max(3, Math.round(TL / 0.74));
     for (const sx of [-1, 1]) {
       const x = sx * gx;
-      b.box(0.46, 0.46, 3.95, STEEL, x, 0.62, 0);                          // track frame
-      b.box(0.5, 0.1, 3.5, DARK, x, 0.87, 0);                              // top guard
-      b.box(0.08, 0.3, 3.4, DARK, x + sx * 0.28, 0.72, 0);                 // outer skirt
-      for (let i = 0; i < 5; i++) b.cyl(0.12, 0.12, 0.34, 0x2a2c30, 10, x, 0.24, -1.35 + i * 0.68, 'x'); // bottom rollers
-      for (let i = 0; i < 2; i++) b.cyl(0.08, 0.08, 0.3, 0x2a2c30, 8, x, 0.97, -0.7 + i * 1.4, 'x');      // carrier rollers
-      b.box(0.6, 0.62, 0.7, STEEL, x, 0.58, zR + 0.1);                     // final drive housing
+      b.box(frameW, 0.46, TL + 0.25, steel, x, 0.62, 0);                       // track frame
+      b.box(frameW + 0.04, 0.1, TL - 0.2, DARK, x, 0.87, 0);                   // top guard
+      b.box(0.08, 0.3, TL - 0.3, DARK, x + sx * (pw / 2 - 0.02), 0.72, 0);     // outer skirt
+      for (let i = 0; i < nRoll; i++) b.cyl(0.12, 0.12, frameW - 0.12, 0x2a2c30, 10, x, 0.24, zF + 0.5 + (i * (TL - 1.0)) / (nRoll - 1), 'x'); // bottom rollers
+      for (let i = 0; i < 2; i++) b.cyl(0.08, 0.08, frameW - 0.16, 0x2a2c30, 8, x, 0.97, -TL * 0.19 + i * TL * 0.38, 'x');      // carrier rollers
+      b.box(Math.min(0.6, pw + 0.05), 0.62, 0.7, steel, x, 0.58, zR + 0.1);   // final drive housing
     }
     // car body / X-frame, slewing ring
-    b.box(2.15, 0.5, 2.6, STEEL, 0, 0.74, 0);
-    b.box(2.0, 0.12, 2.3, DARK, 0, 1.0, 0);
-    b.cyl(1.08, 1.12, 0.16, 0x23262a, 24, 0, 1.06, 0);
-    // blade mounting lugs on carbody
-    b.box(0.2, 0.4, 0.5, STEEL, -0.95, 0.7, -1.5); b.box(0.2, 0.4, 0.5, STEEL, 0.95, 0.7, -1.5);
-    b.box(0.3, 0.3, 0.3, STEEL, 0, 0.3, -1.52);
+    const bodyW = Math.min(2.15, g.gauge - pw - 0.05), bodyL = Math.min(2.6, TL * 0.7);
+    b.box(bodyW, 0.5, bodyL, steel, 0, 0.74, 0);
+    b.box(bodyW - 0.15, 0.12, bodyL - 0.3, DARK, 0, 1.0, 0);
+    b.cyl(Math.min(1.08, bodyW / 2 + 0.01), Math.min(1.12, bodyW / 2 + 0.05), 0.16, 0x23262a, 24, 0, 1.06, 0);
+    // blade mounting lugs on carbody (or a plain front plate without a blade)
+    const bz = -(TL / 2 - 0.35);
+    if (this.cls.blade) { b.box(0.2, 0.4, 0.5, steel, -(bodyW / 2 - 0.1), 0.7, bz); b.box(0.2, 0.4, 0.5, steel, bodyW / 2 - 0.1, 0.7, bz); b.box(0.3, 0.3, 0.3, steel, 0, 0.3, bz - 0.02); }
+    else b.box(bodyW - 0.3, 0.5, 0.12, steel, 0, 0.74, -bodyL / 2 - 0.05);
     u.add(b.build());
     // track pad loops
-    const padMat = new THREE.MeshLambertMaterial({ color: 0x1a1c1f });
-    this.trackL = new TrackLoop(zF, zR, cy, R, 0.6, 0.19, padMat);
-    this.trackR = new TrackLoop(zF, zR, cy, R, 0.6, 0.19, padMat);
+    const padMat = new THREE.MeshLambertMaterial({ color: this.cls.rubber ? 0x111214 : 0x1a1c1f });
+    this.trackL = new TrackLoop(zF, zR, cy, R, pw, 0.19, padMat);
+    this.trackR = new TrackLoop(zF, zR, cy, R, pw, 0.19, padMat);
     this.trackL.mesh.position.x = -gx; this.trackR.mesh.position.x = gx;
     u.add(this.trackL.mesh, this.trackR.mesh);
     // spinning wheels (idler + sprocket) so rotation is visible
     this.wheels = [];
     const wheelGeoB = new Builder();
-    wheelGeoB.cyl(0.36, 0.36, 0.4, 0x25282c, 16, 0, 0, 0, 'x');
-    wheelGeoB.cyl(0.2, 0.2, 0.46, 0x3c4147, 12, 0, 0, 0, 'x');
+    wheelGeoB.cyl(0.36, 0.36, frameW - 0.06, 0x25282c, 16, 0, 0, 0, 'x');
+    wheelGeoB.cyl(0.2, 0.2, frameW, 0x3c4147, 12, 0, 0, 0, 'x');
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2;
-      wheelGeoB.cyl(0.035, 0.035, 0.5, 0x888d94, 6, 0, Math.sin(a) * 0.28, Math.cos(a) * 0.28, 'x');
+      wheelGeoB.cyl(0.035, 0.035, frameW + 0.04, 0x888d94, 6, 0, Math.sin(a) * 0.28, Math.cos(a) * 0.28, 'x');
     }
     const wheelProto = wheelGeoB.build();
     for (const sx of [-1, 1]) {
@@ -120,25 +141,81 @@ export class Excavator {
         this.wheels.push({ obj: w, side: sx, r: w.userData.r });
       }
     }
-    // dozer blade
-    this._buildBlade();
+    if (this.hasBlade) this._buildBlade(bz, 2 * g.footHW - 0.1); else this._noBlade();
   }
 
-  _buildBlade() {
-    const blade = (this.blade = new THREE.Group());
-    blade.position.set(0, 0.72, -1.5);
+  // ------------------------------------------------------------------ undercarriage: wheels + outriggers
+  _buildUnderWheels() {
+    const g = this.geom, u = (this.under = new THREE.Group());
+    u.name = 'under';
     const b = new Builder();
+    const gx = g.gauge / 2, wb = g.trackLen, wz = wb / 2;
+    const R = 0.62, W = 0.5;
+    this.trackDims = { zF: -wz, zR: wz, cy: R, R, gx };
+    const steel = STEEL;
+    // chassis frame, axles and diffs
+    b.box(1.5, 0.55, wb + 0.9, steel, 0, 0.78, 0);
+    b.box(gx * 2 - W + 0.1, 0.2, 0.34, DARK, 0, R, -wz);              // front axle
+    b.box(gx * 2 - W + 0.1, 0.2, 0.34, DARK, 0, R, wz);               // rear axle
+    b.cyl(0.26, 0.26, 0.4, 0x23262a, 12, 0, R, -wz, 'z');
+    b.cyl(0.26, 0.26, 0.4, 0x23262a, 12, 0, R, wz, 'z');
+    b.cyl(1.08, 1.12, 0.16, 0x23262a, 24, 0, 1.06, 0);               // slewing ring
+    b.box(1.9, 0.14, 2.3, DARK, 0, 1.0, 0);
+    // mudguards
+    for (const sx of [-1, 1]) for (const z of [-wz, wz]) b.box(W + 0.14, 0.07, 1.1, steel, sx * gx, R + 0.62, z);
+    // rear outriggers: legs folded down onto pads
+    if (this.cls.outriggers) {
+      for (const sx of [-1, 1]) {
+        b.box(0.22, 0.2, 0.9, steel, sx * (gx - 0.1), 0.9, wz + 0.95 - 0.25);
+        b.box(0.16, 0.95, 0.16, 0x3c4147, sx * (gx + 0.35), 0.5, wz + 0.95);
+        b.box(0.62, 0.08, 0.62, 0x15171a, sx * (gx + 0.35), 0.04, wz + 0.95);
+      }
+    }
+    b.box(0.3, 0.3, 0.3, steel, 0, 0.5, -wz - 0.6);                    // blade pivot lug
+    u.add(b.build());
+    // stub track loops so the shared drive code can run
+    this.trackL = { update() {}, mesh: new THREE.Group() }; this.trackR = { update() {}, mesh: new THREE.Group() };
+    // four tyres (they roll with the drive speed)
+    const tyre = new Builder();
+    tyre.cyl(R, R, W, 0x141516, 20, 0, 0, 0, 'x');
+    for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; tyre.box(W + 0.02, 0.07, 0.16, 0x222427, 0, Math.sin(a) * (R - 0.01), Math.cos(a) * (R - 0.01), a, 0, 0); }   // tread blocks
+    tyre.cyl(R * 0.58, R * 0.58, W + 0.04, 0x9a9ea3, 14, 0, 0, 0, 'x');
+    tyre.cyl(R * 0.2, R * 0.2, W + 0.08, 0x55595f, 10, 0, 0, 0, 'x');
+    const proto = tyre.build();
+    this.wheels = [];
+    for (const sx of [-1, 1]) for (const z of [-wz, wz]) {
+      const w = proto.clone();
+      w.position.set(sx * gx, R, z);
+      u.add(w);
+      this.wheels.push({ obj: w, side: sx, r: R });
+    }
+    this._buildBlade(-(wz + 0.55), 2 * g.footHW - 0.1);
+  }
+
+  _noBlade() {
+    this.blade = new THREE.Group();            // keeps the rest of the code simple; it is never shown or used
+    this.bladeW = 0;
+    this.bladeCyl = new Cylinder3D(0.07, 0.04, 0.7);
+    this.bladeCyl.visible = false;
+  }
+
+  _buildBlade(pivotZ = -1.5, width = 3.1) {
+    this.bladeW = width;
+    const blade = (this.blade = new THREE.Group());
+    blade.position.set(0, 0.72, pivotZ);
+    const b = new Builder();
+    const half = width / 2 - 0.15;
     const arm = (x) => {
       b.box(0.17, 0.2, 1.4, STEEL, x, 0, -0.7);
       b.cyl(0.14, 0.14, 0.2, STEEL, 10, x, 0, 0, 'x');
     };
-    arm(-0.95); arm(0.95);
+    arm(-half * 0.62); arm(half * 0.62);
     const col = this.livery.color;
-    b.box(3.1, 0.72, 0.1, col, 0, -0.02, -1.44);                  // plate
-    b.box(3.1, 0.08, 0.2, STEEL, 0, 0.38, -1.4);                  // top rail
-    b.box(3.1, 0.07, 0.14, 0x777d84, 0, -0.38, -1.42);            // cutting edge
-    b.box(0.1, 0.72, 0.38, col, -1.5, -0.02, -1.3); b.box(0.1, 0.72, 0.38, col, 1.5, -0.02, -1.3); // end plates
-    b.box(0.9, 0.4, 0.1, STEEL, 0, 0.1, -1.3);                    // centre brace
+    b.box(width, 0.72, 0.1, col, 0, -0.02, -1.44);                  // plate
+    b.box(width, 0.08, 0.2, STEEL, 0, 0.38, -1.4);                  // top rail
+    b.box(width, 0.07, 0.14, 0x777d84, 0, -0.38, -1.42);            // cutting edge
+    b.box(0.1, 0.72, 0.38, col, -half, -0.02, -1.3); b.box(0.1, 0.72, 0.38, col, half, -0.02, -1.3); // end plates
+    b.box(0.9, 0.4, 0.1, STEEL, 0, 0.1, -1.3);                      // centre brace
     blade.add(b.build());
     this.under.add(blade);
     this.bladeCyl = new Cylinder3D(0.07, 0.04, 0.7);
@@ -146,32 +223,37 @@ export class Excavator {
   }
 
   _buildHouse(color, accent) {
+    const g = this.geom, tz = g.tailZ, cw = g.cwK;
     const h = (this.house = new THREE.Group());
     h.name = 'house';
     h.position.y = 1.14;
     const b = new Builder();
-    // deck plate
-    b.box(3.0, 0.3, 4.5, STEEL, 0, 0.15, 0.35);
-    // counterweight (rounded corners)
-    b.box(2.5, 1.15, 0.9, color, 0, 0.88, 2.1);
-    b.cyl(0.5, 0.5, 1.15, color, 14, -1.0, 0.88, 2.05); b.cyl(0.5, 0.5, 1.15, color, 14, 1.0, 0.88, 2.05);
-    b.box(2.9, 0.18, 1.2, accent, 0, 1.55, 2.0);                  // cap
-    b.box(2.7, 0.14, 0.06, 0x111111, 0, 0.55, 2.6);               // lower trim
+    // deck plate: from the front of the cab area to just behind the counterweight
+    const deckLen = tz + 1.9;
+    b.box(3.0, 0.3, deckLen, STEEL, 0, 0.15, (tz - 1.9) / 2);
+    // counterweight (rounded corners): sits against the back of the house
+    const cwz = tz - 0.52, cwH = 1.15 * cw;
+    b.box(2.5, cwH, 0.9, color, 0, 0.3 + cwH / 2, cwz);
+    b.cyl(0.5, 0.5, cwH, color, 14, -1.0, 0.3 + cwH / 2, cwz - 0.05); b.cyl(0.5, 0.5, cwH, color, 14, 1.0, 0.3 + cwH / 2, cwz - 0.05);
+    b.box(2.9, 0.18, 1.2, accent, 0, 0.3 + cwH + 0.1, cwz - 0.1);                 // cap
+    b.box(2.7, 0.14, 0.06, 0x111111, 0, 0.55, tz - 0.02);                         // lower trim
     // hazard stripes on the rear
-    for (let i = 0; i < 9; i++) b.box(0.12, 0.2, 0.02, i % 2 ? 0x15151a : 0xf0c400, -1.2 + i * 0.3, 1.15, 2.62, 0, 0, 0.5);
+    for (let i = 0; i < 9; i++) b.box(0.12, 0.2, 0.02, i % 2 ? 0x15151a : 0xf0c400, -1.2 + i * 0.3, 0.3 + cwH * 0.74, tz, 0, 0, 0.5);
     // engine hood
-    b.box(2.85, 1.05, 1.75, color, 0, 0.82, 0.55);
-    b.box(2.6, 0.08, 1.5, DARK, 0, 1.38, 0.55);                   // vent plate
-    for (let i = 0; i < 6; i++) b.box(2.3, 0.025, 0.04, 0x08080a, 0, 1.43, 0.0 + i * 0.22);
-    b.box(0.08, 0.5, 1.5, 0x15161a, -1.43, 0.82, 0.55);           // side grille L
-    b.box(0.08, 0.5, 1.5, 0x15161a, 1.43, 0.82, 0.55);            // side grille R
-    b.cyl(0.07, 0.07, 0.7, 0x151515, 10, 1.05, 1.72, -0.15);      // exhaust
+    const hoodBack = tz - 1.2, hoodFront = -0.33, hoodLen = Math.max(0.8, hoodBack - hoodFront), hoodC = (hoodBack + hoodFront) / 2;
+    b.box(2.85, 1.05, hoodLen, color, 0, 0.82, hoodC);
+    b.box(2.6, 0.08, hoodLen - 0.25, DARK, 0, 1.38, hoodC);                        // vent plate
+    const nVent = Math.max(2, Math.round((hoodLen - 0.3) / 0.22));
+    for (let i = 0; i < nVent; i++) b.box(2.3, 0.025, 0.04, 0x08080a, 0, 1.43, hoodFront + 0.3 + i * 0.22);
+    b.box(0.08, 0.5, hoodLen - 0.25, 0x15161a, -1.43, 0.82, hoodC);               // side grille L
+    b.box(0.08, 0.5, hoodLen - 0.25, 0x15161a, 1.43, 0.82, hoodC);                // side grille R
+    b.cyl(0.07, 0.07, 0.7, 0x151515, 10, 1.05, 1.72, -0.15);                      // exhaust
     b.cyl(0.1, 0.08, 0.05, 0x151515, 10, 1.05, 2.08, -0.15);
-    b.cyl(0.05, 0.05, 0.34, 0x151515, 8, -1.1, 1.55, 0.15);      // air intake
+    b.cyl(0.05, 0.05, 0.34, 0x151515, 8, -1.1, 1.55, 0.15);                       // air intake
     // right side tank block
     b.box(0.9, 0.85, 1.75, color, 1.0, 0.72, -0.9);
     b.box(0.92, 0.06, 1.77, DARK, 1.0, 1.17, -0.9);
-    b.box(0.4, 0.06, 0.4, 0x777d84, 1.2, 1.2, -1.4);              // fuel cap plate
+    b.box(0.4, 0.06, 0.4, 0x777d84, 1.2, 1.2, -1.4);                              // fuel cap plate
     b.cyl(0.07, 0.07, 0.04, 0xcccccc, 10, 1.2, 1.24, -1.4);
     // handrails
     const rail = (x, z0, z1, y = 1.55) => {
@@ -180,26 +262,37 @@ export class Excavator {
       b.rod(new THREE.Vector3(x, 1.17, z1), new THREE.Vector3(x, y, z1), 0.022, 0xe0e0e0);
     };
     rail(1.3, -1.6, -0.2, 1.5);
-    b.rod(new THREE.Vector3(-1.4, 1.58, 0.9), new THREE.Vector3(1.4, 1.58, 0.9), 0.02, 0xe0e0e0);
+    b.rod(new THREE.Vector3(-1.4, 1.58, hoodBack - 0.2), new THREE.Vector3(1.4, 1.58, hoodBack - 0.2), 0.02, 0xe0e0e0);
     // boom foot brackets and cylinder brackets
-    const [px, py, pz] = G.boomPivot;
+    const [px, py, pz] = g.boomPivot;
     b.box(0.1, 0.95, 0.6, STEEL, -0.33, py - 0.2, pz); b.box(0.1, 0.95, 0.6, STEEL, 0.33, py - 0.2, pz);
     b.cyl(0.13, 0.13, 0.78, LIGHTSTEEL, 12, 0, py, pz, 'x');
     for (const sx of [-1, 1]) {
-      b.box(0.12, 0.3, 0.4, STEEL, sx * 0.5, py + G.boomCylBase[1] - 0.12, pz - G.boomCylBase[0]);
-      b.cyl(0.07, 0.07, 0.2, LIGHTSTEEL, 10, sx * 0.5, py + G.boomCylBase[1], pz - G.boomCylBase[0], 'x');
+      b.box(0.12, 0.3, 0.4, STEEL, sx * 0.5, py + g.boomCylBase[1] - 0.12, pz - g.boomCylBase[0]);
+      b.cyl(0.07, 0.07, 0.2, LIGHTSTEEL, 10, sx * 0.5, py + g.boomCylBase[1], pz - g.boomCylBase[0], 'x');
     }
     // rear camera + tail lights
-    b.box(0.22, 0.14, 0.12, BLACK, 0, 1.3, 2.62);
-    b.box(0.18, 0.08, 0.04, 0xcc1111, -1.1, 0.7, 2.62, 0, 0, 0, 'emissive'); b.box(0.18, 0.08, 0.04, 0xcc1111, 1.1, 0.7, 2.62, 0, 0, 0, 'emissive');
+    b.box(0.22, 0.14, 0.12, BLACK, 0, 0.3 + cwH * 0.9, tz);
+    b.box(0.18, 0.08, 0.04, 0xcc1111, -1.1, 0.7, tz, 0, 0, 0, 'emissive'); b.box(0.18, 0.08, 0.04, 0xcc1111, 1.1, 0.7, tz, 0, 0, 0, 'emissive');
     // toolbox on the left rear, steps
-    b.box(0.5, 0.35, 0.8, STEEL, -1.4, 0.45, 1.5);
+    b.box(0.5, 0.35, 0.8, STEEL, -1.4, 0.45, Math.min(1.5, tz - 1.1));
     b.box(0.4, 0.04, 0.3, 0x999999, -1.55, 0.05, -0.2);
     // brand panel stripes (accent) on the hood
-    b.box(2.86, 0.14, 0.9, accent, 0, 0.55, 0.55);
+    b.box(2.86, 0.14, hoodLen * 0.5, accent, 0, 0.55, hoodC);
+    // cab riser for the tall-cab machines (long reach, mining)
+    if (g.cabRise > 0) {
+      const r = g.cabRise;
+      for (const [x, z] of [[-1.55, -1.78], [-0.55, -1.78], [-1.55, -0.12], [-0.55, -0.12]]) b.box(0.1, r + 0.1, 0.1, STEEL, x, 0.3 + r / 2, z);
+      b.box(1.1, 0.08, 0.08, STEEL, -1.05, 0.3 + r * 0.55, -1.78); b.box(1.1, 0.08, 0.08, STEEL, -1.05, 0.3 + r * 0.55, -0.12);
+      b.box(0.08, 0.08, 1.7, STEEL, -1.55, 0.3 + r * 0.55, -0.95); b.box(0.08, 0.08, 1.7, STEEL, -0.55, 0.3 + r * 0.55, -0.95);
+      b.rod(new THREE.Vector3(-1.55, 0.3, -1.78), new THREE.Vector3(-0.55, 0.3 + r * 0.55, -1.78), 0.03, STEEL);
+      b.rod(new THREE.Vector3(-0.55, 0.3, -0.12), new THREE.Vector3(-1.55, 0.3 + r * 0.55, -0.12), 0.03, STEEL);
+      b.box(1.2, 0.05, 1.85, DARK, -1.05, 0.3 + r + 0.02, -0.95);                  // cab floor plate
+    }
     h.add(b.build());
-    // cab
-    this.cab = buildCab(color, accent);
+    // cab (full cab or an open canopy on the mini)
+    this.cab = buildCab(color, accent, { canopy: this.cls.cab === 'canopy' });
+    this.cab.position.y = g.cabRise;
     h.add(this.cab);
     this.cabParts = this.cab.userData.parts;
     // beacon
@@ -214,54 +307,56 @@ export class Excavator {
   }
 
   _buildBoomArm(color, accent) {
+    const g = this.geom, kb = g.kb, ka = g.ka;
     const boom = this.boom;
     const b = new Builder();
-    const Lb = G.boomLen;
+    const Lb = g.boomLen;
+    const sb = (pts) => pts.map(([u, v]) => [u * kb, v]);                      // stretch along the boom
+    const sa = (pts) => pts.map(([u, v]) => [u < 0 ? u : u * ka, v]);          // stretch along the arm (the heel stays put)
     // boom beam: (u forward, v up) -> z = -u, y = v
-    b.beam([[-0.38, 0.44], [1.2, 0.95], [2.7, 1.5], [3.5, 1.42], [5.3, 0.55], [5.8, 0.36], [5.8, -0.36], [5.1, -0.24], [3.3, 0.72], [2.7, 0.92], [1.0, 0.3], [-0.38, -0.44]], 0.46, color);
+    b.beam(sb([[-0.38, 0.44], [1.2, 0.95], [2.7, 1.5], [3.5, 1.42], [5.3, 0.55], [5.8, 0.36], [5.8, -0.36], [5.1, -0.24], [3.3, 0.72], [2.7, 0.92], [1.0, 0.3], [-0.38, -0.44]]), 0.46, color);
     // reinforcement plates
-    b.beam([[1.9, 0.75], [2.7, 1.52], [3.5, 1.44], [4.2, 1.1], [3.4, 0.62], [2.7, 0.94]], 0.52, color);
+    b.beam(sb([[1.9, 0.75], [2.7, 1.52], [3.5, 1.44], [4.2, 1.1], [3.4, 0.62], [2.7, 0.94]]), 0.52, color);
     b.beam([[-0.2, 0.3], [0.6, 0.62], [0.9, 0.3], [0.2, -0.3]], 0.54, color);
     b.cyl(0.22, 0.22, 0.58, STEEL, 14, 0, 0, 0, 'x');                         // foot boss
     b.cyl(0.29, 0.29, 0.58, STEEL, 14, 0, 0, -Lb, 'x');                       // tip boss
     // boom cylinder rod brackets (hang below)
-    const [ru, rv] = G.boomCylRod;
+    const [ru, rv] = g.boomCylRod;
     for (const sx of [-1, 1]) {
       b.box(0.1, 0.5, 0.36, STEEL, sx * 0.33, rv + 0.18, -ru);
       b.cyl(0.07, 0.07, 0.14, LIGHTSTEEL, 10, sx * 0.45, rv, -ru, 'x');
     }
     // arm cylinder base bracket on top of boom
-    const [au, av] = G.armCylBase;
+    const [au, av] = g.armCylBase;
     b.beam([[au - 0.35, 1.38], [au - 0.1, av + 0.12], [au + 0.15, av + 0.12], [au + 0.45, 1.36]], 0.14, STEEL);
     b.cyl(0.075, 0.075, 0.22, LIGHTSTEEL, 10, 0, av, -au, 'x');
     // hydraulic hoses along the boom
-    b.rod(new THREE.Vector3(0.18, 1.3, -1.9), new THREE.Vector3(0.18, 1.55, -3.2), 0.03, 0x0c0c0e);
-    b.rod(new THREE.Vector3(0.18, 1.55, -3.2), new THREE.Vector3(0.18, 0.5, -5.7), 0.03, 0x0c0c0e);
-    b.rod(new THREE.Vector3(0.26, 1.28, -1.9), new THREE.Vector3(0.26, 1.52, -3.2), 0.025, 0x0c0c0e);
-    b.rod(new THREE.Vector3(0.26, 1.52, -3.2), new THREE.Vector3(0.26, 0.48, -5.7), 0.025, 0x0c0c0e);
+    b.rod(new THREE.Vector3(0.18, 1.3, -1.9), new THREE.Vector3(0.18, 1.55, -3.2 * kb), 0.03, 0x0c0c0e);
+    b.rod(new THREE.Vector3(0.18, 1.55, -3.2 * kb), new THREE.Vector3(0.18, 0.5, -Lb), 0.03, 0x0c0c0e);
+    b.rod(new THREE.Vector3(0.26, 1.28, -1.9), new THREE.Vector3(0.26, 1.52, -3.2 * kb), 0.025, 0x0c0c0e);
+    b.rod(new THREE.Vector3(0.26, 1.52, -3.2 * kb), new THREE.Vector3(0.26, 0.48, -Lb), 0.025, 0x0c0c0e);
     // work light on boom
-    b.box(0.18, 0.09, 0.1, DARK, -0.32, 1.45, -3.0);
+    b.box(0.18, 0.09, 0.1, DARK, -0.32, 1.45, -3.0 * kb);
     boom.add(b.build());
     this.boomLamp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.06), new THREE.MeshBasicMaterial({ color: 0x555a5e }));
-    this.boomLamp.position.set(-0.32, 1.45, -3.07);
+    this.boomLamp.position.set(-0.32, 1.45, -3.07 * kb);
     boom.add(this.boomLamp);
     // ---- arm
     const arm = (this.arm = new THREE.Group());
     arm.position.set(0, 0, -Lb);
     boom.add(arm);
     const ab = new Builder();
-    ab.beam([[-0.52, 0.34], [-0.15, 0.78], [0.5, 0.76], [1.3, 0.6], [2.95, 0.22], [2.95, -0.22], [1.3, -0.3], [0.1, -0.46], [-0.52, -0.2]], 0.36, color);
-    ab.beam([[0.2, 0.5], [0.9, 0.66], [1.6, 0.5], [1.0, -0.2]], 0.44, color);
+    ab.beam(sa([[-0.52, 0.34], [-0.15, 0.78], [0.5, 0.76], [1.3, 0.6], [2.95, 0.22], [2.95, -0.22], [1.3, -0.3], [0.1, -0.46], [-0.52, -0.2]]), 0.36, color);
+    ab.beam(sa([[0.2, 0.5], [0.9, 0.66], [1.6, 0.5], [1.0, -0.2]]), 0.44, color);
     ab.cyl(0.29, 0.29, 0.44, STEEL, 14, 0, 0, 0, 'x');                         // heel boss
-    ab.cyl(0.17, 0.17, 0.44, STEEL, 12, 0, G.A[1], -G.A[0], 'x');              // bucket pin boss
-    // heel bracket for the arm cylinder rod
+    ab.cyl(0.17, 0.17, 0.44, STEEL, 12, 0, g.A[1], -g.A[0], 'x');              // bucket pin boss
     // bucket cylinder base bracket
-    ab.beam([[G.C[0] - 0.5, 0.55], [G.C[0] - 0.08, G.C[1] - 0.04], [G.C[0] + 0.1, G.C[1] - 0.04], [G.C[0] + 0.55, 0.45]], 0.12, STEEL);
-    ab.cyl(0.07, 0.07, 0.2, LIGHTSTEEL, 10, 0, G.C[1], -G.C[0], 'x');
+    ab.beam([[g.C[0] - 0.5, 0.55], [g.C[0] - 0.08, g.C[1] - 0.04], [g.C[0] + 0.1, g.C[1] - 0.04], [g.C[0] + 0.55, 0.45]], 0.12, STEEL);
+    ab.cyl(0.07, 0.07, 0.2, LIGHTSTEEL, 10, 0, g.C[1], -g.C[0], 'x');
     // idler lug
-    ab.beam([[G.L[0] - 0.22, 0.3], [G.L[0] - 0.05, G.L[1] + 0.12], [G.L[0] + 0.12, G.L[1] + 0.1], [G.L[0] + 0.3, 0.25]], 0.12, STEEL);
-    ab.cyl(0.06, 0.06, 0.5, LIGHTSTEEL, 10, 0, G.L[1], -G.L[0], 'x');
-    ab.cyl(0.07, 0.07, 0.12, LIGHTSTEEL, 10, 0, G.armCylRod[1], -G.armCylRod[0], 'x');
+    ab.beam([[g.L[0] - 0.22, 0.3], [g.L[0] - 0.05, g.L[1] + 0.12], [g.L[0] + 0.12, g.L[1] + 0.1], [g.L[0] + 0.3, 0.25]], 0.12, STEEL);
+    ab.cyl(0.06, 0.06, 0.5, LIGHTSTEEL, 10, 0, g.L[1], -g.L[0], 'x');
+    ab.cyl(0.07, 0.07, 0.12, LIGHTSTEEL, 10, 0, g.armCylRod[1], -g.armCylRod[0], 'x');
     arm.add(ab.build());
     // arm cylinder (in boom frame)
     this.armCyl = new Cylinder3D(0.12, 0.07, 1.6);
@@ -274,7 +369,7 @@ export class Excavator {
     arm.add(...this.hLink, ...this.bone);
     // bucket frame (rotates with the bucket cylinder) + quick coupler
     const bf = (this.bucketFrame = new THREE.Group());
-    bf.position.set(0, G.A[1], -G.A[0]);
+    bf.position.set(0, g.A[1], -g.A[0]);
     arm.add(bf);
     const cb = new Builder();
     cb.cyl(0.17, 0.17, 0.5, STEEL, 12, 0, 0, 0, 'x');
@@ -303,13 +398,13 @@ export class Excavator {
   // -------------------------------------------------------------- attachments
   setAttachment(att) {
     if (this.attachment) {
-      this.toolMount.remove(this.attachment.group);
+      this.toolMount.remove(this.attachment.mountGroup || this.attachment.group);
       this.attachment.detach && this.attachment.detach();
     }
     this.attachment = att;
     if (att) {
       att.machine = this;
-      this.toolMount.add(att.group);
+      this.toolMount.add(att.mountGroup || att.group);
       att.attach && att.attach(this);
     }
   }
@@ -327,7 +422,7 @@ export class Excavator {
     const s = this.s, S = this.S;
     const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw);
     // local (lx, lz) -> world: x = lx*cy + lz*sy ; z = -lx*sy + lz*cy
-    const gx = (G.gauge / 2) * S, hl = (G.trackLen / 2 + 0.3) * S;
+    const gx = (this.geom.gauge / 2) * S, hl = (this.geom.trackLen / 2 + 0.3) * S;
     const pt = (lx, lz) => terrain.heightAt(s.x + lx * cy + lz * sy, s.z - lx * sy + lz * cy);
     const hFL = pt(-gx, -hl), hFR = pt(gx, -hl), hRL = pt(-gx, hl), hRR = pt(gx, hl);
     const hML = pt(-gx, 0), hMR = pt(gx, 0);
@@ -360,30 +455,33 @@ export class Excavator {
     this.boom.rotation.x = s.boom;
     this.arm.rotation.x = s.arm;
     this.bucketFrame.rotation.x = s.bucket;
-    this.blade.rotation.x = s.blade;
-    const [px, py, pz] = G.boomPivot;
+    if (this.hasBlade) this.blade.rotation.x = s.blade;
+    const g = this.geom;
+    const [px, py, pz] = g.boomPivot;
     // boom cylinders (house frame)
-    const base = G.boomCylBase;
-    rot2(s.boom, G.boomCylRod[0], G.boomCylRod[1], _a);
+    const base = g.boomCylBase;
+    rot2(s.boom, g.boomCylRod[0], g.boomCylRod[1], _a);
     for (let i = 0; i < 2; i++) {
       const x = i ? 0.5 : -0.5;
       this.boomCyl[i].set(_v.set(x, py + base[1], pz - base[0]), _v2.set(x, py + _a[1], pz - _a[0]));
     }
     // arm cylinder (boom frame)
-    rot2(s.arm, G.armCylRod[0], G.armCylRod[1], _a);
-    this.armCyl.set(_v.set(0, G.armCylBase[1], -G.armCylBase[0]), _v2.set(0, _a[1], -(G.boomLen + _a[0])));
+    rot2(s.arm, g.armCylRod[0], g.armCylRod[1], _a);
+    this.armCyl.set(_v.set(0, g.armCylBase[1], -g.armCylBase[0]), _v2.set(0, _a[1], -(g.boomLen + _a[0])));
     // bucket linkage (arm frame)
-    const lk = solveLinkage(s.bucket, this.linkage);
-    this.bucketCyl.set(_v.set(0, G.C[1], -G.C[0]), _v2.set(0, lk.J[1], -lk.J[0]));
+    const lk = solveLinkage(s.bucket, this.linkage, g);
+    this.bucketCyl.set(_v.set(0, g.C[1], -g.C[0]), _v2.set(0, lk.J[1], -lk.J[0]));
     for (let i = 0; i < 2; i++) {
       const x = i ? 0.27 : -0.27;
-      this.hLink[i].set(_v.set(x, G.L[1], -G.L[0]), _v2.set(x, lk.J[1], -lk.J[0]));
+      this.hLink[i].set(_v.set(x, g.L[1], -g.L[0]), _v2.set(x, lk.J[1], -lk.J[0]));
       this.bone[i].set(_v.set(x, lk.J[1], -lk.J[0]), _v2.set(x, lk.K[1], -lk.K[0]));
     }
     // blade lift cylinder (under frame): base fixed, rod on the blade arm
-    const bl = this.blade.position;
-    rot2(s.blade, 1.0, -0.28, _a); // point on the blade arm, 1.0 m ahead, 0.28 below pivot in (fwd, up)
-    this.bladeCyl.set(_v.set(0, 0.28, -1.15), _v2.set(0, bl.y + _a[1], bl.z - _a[0]));
+    if (this.hasBlade) {
+      const bl = this.blade.position;
+      rot2(s.blade, 1.0, -0.28, _a); // point on the blade arm, 1.0 m ahead, 0.28 below pivot in (fwd, up)
+      this.bladeCyl.set(_v.set(0, 0.28, bl.z + 0.35), _v2.set(0, bl.y + _a[1], bl.z - _a[0]));
+    }
   }
 
   // ----------------------------------------------------------------- main update
@@ -411,7 +509,7 @@ export class Excavator {
     const tArm = c.arm * SPD.arm * spd;
     const tBucket = c.bucket * SPD.bucket * spd;
     const tSwing = -c.swing * SPD.swing * cls.swing * (0.35 + 0.65 * flow) * (1 - 0.5 * clamp(s.resist, 0, 1));
-    const tBlade = c.blade * SPD.blade;
+    const tBlade = this.hasBlade ? c.blade * SPD.blade : 0;
     const acc = 7;
     s.vBoom = approach(s.vBoom, tBoom, acc * dt * 0.45);
     s.vArm = approach(s.vArm, tArm, acc * dt * 0.7);
@@ -423,7 +521,7 @@ export class Excavator {
     s.arm = clamp(s.arm + s.vArm * dt, G.armMin, G.armMax);
     s.bucket = clamp(s.bucket + s.vBucket * dt, G.bucketMin, G.bucketMax);
     s.swing = wrapAngle(s.swing + s.vSwing * dt);
-    s.blade = clamp(s.blade + s.vBlade * dt, -0.55, 0.55);
+    s.blade = this.hasBlade ? clamp(s.blade + s.vBlade * dt, -0.55, 0.55) : 0.35;
     if (s.boom <= G.boomMin || s.boom >= G.boomMax) s.vBoom = 0;
     if (s.arm <= G.armMin || s.arm >= G.armMax) s.vArm = 0;
     if (s.bucket <= G.bucketMin || s.bucket >= G.bucketMax) s.vBucket = 0;
@@ -437,7 +535,7 @@ export class Excavator {
     s.vL = approach(s.vL, tL, trAcc);
     s.vR = approach(s.vR, tR, trAcc);
     let v = (s.vL + s.vR) * 0.5;
-    let om = (s.vR - s.vL) / (G.gauge * this.S);
+    let om = (s.vR - s.vL) / (this.geom.gauge * this.S);
     // climbing slows the machine; too steep stops it
     const uphill = Math.sin(s.pitch) * Math.sign(v);
     let slope = 1;
@@ -452,7 +550,7 @@ export class Excavator {
       const blocked = ctx && ctx.blocked, hf = ctx && ctx.terrain;
       // side slope the machine would sit on: it never drives into a lateral slope steeper than ~32 deg (it would tip over)
       const side = (x, z, yw) => {
-        const hw = (G.gauge * 0.5 + 0.35) * this.S, cx = Math.cos(yw), cz = -Math.sin(yw);
+        const hw = (this.geom.gauge * 0.5 + 0.35) * this.S, cx = Math.cos(yw), cz = -Math.sin(yw);
         return Math.abs(hf.heightAt(x + cx * hw, z + cz * hw) - hf.heightAt(x - cx * hw, z - cz * hw)) / (2 * hw);
       };
       const sideNow = hf ? side(s.x, s.z, s.yaw) : 0;
@@ -514,7 +612,22 @@ export class Excavator {
         else s['v' + j[0].toUpperCase() + j.slice(1)] = wantV[j];
       }
     }
-    if (this.attachment) this.attachment.update(dt, c, this, ctx);
+    const att = this.attachment;
+    if (att) {
+      // the adapter (tilt / rotate) takes the aux levers it needs; the tool sees the rest plus an activate "press" edge
+      const tc = this._tc || (this._tc = {});
+      Object.assign(tc, c);
+      const edge = !!c.activate && !this._actPrev;
+      this._actPrev = !!c.activate;
+      tc.press = edge;
+      const ad = att.adapter;
+      if (ad) {
+        ad.update(dt, c);
+        if (ad.canTilt) tc.aux1 = 0;
+        if (ad.canRotate) tc.aux2 = 0;
+      }
+      att.update(dt, tc, this, ctx);
+    }
   }
 
   _floatOnGround(ctx) {
@@ -528,7 +641,7 @@ export class Excavator {
       if (worst < 0.012 || s.boom >= G.boomMax - 1e-4) return;
       // a point at horizontal distance R from the boom pivot rises by about R * dBoom
       const p = this.attachment.collisionPoints[wi];
-      P.set(p[0], p[1], p[2]).applyMatrix4(this.toolMount.matrixWorld);
+      P.set(p[0], p[1], p[2]).applyMatrix4(this.attachment.group.matrixWorld);
       this.boom.getWorldPosition(O);
       const R = Math.max(2, Math.hypot(P.x - O.x, P.z - O.z));
       s.boom = Math.min(G.boomMax, s.boom + Math.min(0.06, worst / R));

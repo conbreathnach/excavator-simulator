@@ -109,7 +109,7 @@ export class DigSystem {
       att._hasPrev = true;
     }
     machine._prevBladeM = machine._prevBladeM || new THREE.Matrix4();
-    machine._prevBladeM.copy(machine.blade.matrixWorld);
+    if (machine.hasBlade) machine._prevBladeM.copy(machine.blade.matrixWorld);
     // smooth the resistance the machine feels
     machine.s.resist = damp(machine.s.resist, resistTarget, resistTarget > machine.s.resist ? 14 : 5, dt);
     o.resist = machine.s.resist;
@@ -298,7 +298,7 @@ export class DigSystem {
         let dx = vx, dz = vz;
         const hl = Math.hypot(dx, dz);
         if (hl < 0.05) { const a = Math.random() * 6.283; dx = Math.cos(a); dz = Math.sin(a); } else { dx /= hl; dz /= hl; }
-        const hw = dig.width * S * 0.5;
+        const hw = dig.width * sc * 0.5;
         const lat = (Math.random() - 0.5) * 2 * hw * 0.6;
         const px = res.cx + dx * (0.55 * S + 0.2) - dz * lat, pz = res.cz + dz * (0.55 * S + 0.2) + dx * lat;
         const mat = this._restMat(res.comp);
@@ -407,7 +407,7 @@ export class DigSystem {
   // ------------------------------------------------------------------- blade
   stepBlade(dt, machine) {
     const hf = this.hf, o = this.out;
-    if (machine.s.blade > 0.18) return 0;
+    if (!machine.hasBlade || machine.s.blade > 0.18) return 0;
     const blade = machine.blade;
     const M = blade.matrixWorld;
     if (!machine._bladeDig) {
@@ -629,8 +629,8 @@ export class DigSystem {
     if (!spin || !machine.s.engineOn) return 0;
     const M = (att.digFrame || att.group).matrixWorld;
     _v.set(dig.tip[0], dig.tip[1], dig.tip[2]).applyMatrix4(M);
-    const S = machine.S;
-    const R = Math.max(dig.radius * S, hf.cell * 0.8);
+    const S = machine.S, ws = Math.hypot(M.elements[0], M.elements[1], M.elements[2]);
+    const R = Math.max(dig.radius * ws, hf.cell * 0.8);
     const idx = hf.nearestIdx(_v.x, _v.z);
     const ground = hf.heightAt(_v.x, _v.z);
     if (_v.y > ground + 0.05) return 0;
@@ -683,8 +683,8 @@ export class DigSystem {
     att.state.vib = vib;
     if (vib) o.compact = 1;
     const M = (att.digFrame || att.group).matrixWorld;
-    const S = machine.S;
-    const hw = Math.max(dig.w * 0.5 * S, hf.cell * 0.55), hd = Math.max(dig.d * 0.5 * S, hf.cell * 0.55);
+    const S = machine.S, ws = Math.hypot(M.elements[0], M.elements[1], M.elements[2]);
+    const hw = Math.max(dig.w * 0.5 * ws, hf.cell * 0.55), hd = Math.max(dig.d * 0.5 * ws, hf.cell * 0.55);
     _v.set(0, dig.bottom, 0).applyMatrix4(M);
     const e = M.elements;
     const ax = [e[0], e[2]], az = [e[8], e[10]];

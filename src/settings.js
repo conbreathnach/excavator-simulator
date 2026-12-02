@@ -35,7 +35,7 @@ export const DEFAULTS = {
   gameplay: { units: 'metric', headTrack: 0.9, shake: 0.5, hud: true, autoLights: true, trucks: true, weather: 'map', timeMode: 'map', timeOfDay: 12, timeScale: 0, tips: true, easyStart: true },
   map: { id: 'countryside', seed: 12345 },
   machine: { cls: 'standard', livery: 'yellow' },
-  attachment: 'gp',
+  loadout: { adapter: 'none', tool: 'gp', size: 2 },
   stats: { dug: 0, earned: 0, hours: 0 },
   seenIntro: false,
   ver: 2,
@@ -84,6 +84,10 @@ export class Settings {
         this.firstRun = false;
         // v2: the cab camera was rebuilt (rigid to the cab, pitch follows the tool), so old camera tuning no longer applies
         if ((stored.ver || 1) < 2) { this.data.gameplay.headTrack = DEFAULTS.gameplay.headTrack; this.data.gameplay.shake = DEFAULTS.gameplay.shake; this.data.ver = 2; }
+        // older saves stored a single attachment id; the tiltrotator used to be a tool of its own
+        if (stored.attachment && !stored.loadout) {
+          this.data.loadout = stored.attachment === 'trt' ? { adapter: 'trt', tool: 'ditch', size: 1 } : { adapter: 'none', tool: stored.attachment, size: 2 };
+        }
       }
     } catch (e) { /* ignore */ }
     // ?quality=low|medium|high forces a preset for this visit (handy for testing and sharing links)
