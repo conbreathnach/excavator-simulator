@@ -43,9 +43,11 @@ export class Minimap {
     const moved = this.zoom > 0 && (Math.abs(data.machine.x - this.cx) > 1 || Math.abs(data.machine.z - this.cz) > 1);
     if (!this.job && this.t > 0.3) {
       if (this.version === -1 || moved) {
+        const instant = this.version === -1;          // new site / mode / zoom: paint at once; only the scrolling view is spread over frames
         this.t = 0; this.version = 0; this.dirty = null;
         this.cx = this.zoom ? data.machine.x : 0; this.cz = this.zoom ? data.machine.z : 0;
         this.job = { hf, r0: 0, r1: this.S, c0: 0, c1: this.S, row: 0, cx: this.cx, cz: this.cz, span: this._span(), cut: this.mode === 1, full: true };
+        if (instant) this._renderRows(data, this.S);
       } else if (this.dirty) {
         // partial repaint of just the changed rectangle (padded for the hillshade)
         const d = this.dirty, S = this.S, span = this._span(), step = span / S, x0 = this.cx - span / 2, z0 = this.cz - span / 2;
