@@ -135,6 +135,7 @@ export class DebrisSystem {
     this.vol = new Float32Array(capacity);
     this.mat = new Uint8Array(capacity);
     this.type = new Uint8Array(capacity);
+    this.prot = new Uint8Array(capacity);
     this.life = new Float32Array(capacity);
     this.bounces = new Uint8Array(capacity);
     this.colors = new Float32Array(capacity * 3);
@@ -150,8 +151,10 @@ export class DebrisSystem {
   }
   setPalette(arr) { this.palette = arr; }
   /** Spawn a soil clod carrying `vol` m3 of material `mat`. */
-  spawnSoil(x, y, z, vx, vy, vz, vol, mat, shade = 1) {
-    return this._spawn(0, x, y, z, vx, vy, vz, vol, mat, Math.cbrt(vol * 0.75 / 3.14159) * 1.35 + 0.02, 8, shade);
+  spawnSoil(x, y, z, vx, vy, vz, vol, mat, shade = 1, protect = 0) {
+    const i = this._spawn(0, x, y, z, vx, vy, vz, vol, mat, Math.cbrt(vol * 0.75 / 3.14159) * 1.35 + 0.02, 8, shade);
+    this.prot[i] = protect ? 1 : 0;
+    return i;
   }
   spawnChip(x, y, z, vx, vy, vz, mat, r = 0.05, life = 5, shade = 1) {
     return this._spawn(1, x, y, z, vx, vy, vz, 0, mat, r, life, shade);
@@ -163,7 +166,7 @@ export class DebrisSystem {
     this.px[i] = x; this.py[i] = y; this.pz[i] = z; this.vx[i] = vx; this.vy[i] = vy; this.vz[i] = vz;
     this.rx[i] = Math.random() * 6.28; this.ry[i] = Math.random() * 6.28; this.rz[i] = Math.random() * 6.28;
     this.wx[i] = (Math.random() - 0.5) * 10; this.wy[i] = (Math.random() - 0.5) * 10; this.wz[i] = (Math.random() - 0.5) * 10;
-    this.rad[i] = rad; this.vol[i] = vol; this.mat[i] = mat; this.type[i] = type; this.life[i] = life; this.bounces[i] = 0;
+    this.rad[i] = rad; this.vol[i] = vol; this.mat[i] = mat; this.type[i] = type; this.life[i] = life; this.bounces[i] = 0; this.prot[i] = 0;
     const pal = this.palette;
     const j = i * 3;
     const v = shade * (0.85 + Math.random() * 0.3);
@@ -172,13 +175,13 @@ export class DebrisSystem {
     return i;
   }
   _land(i, forced) {
-    if (this.vol[i] > 0 && this.hooks.onLand) this.hooks.onLand(this.px[i], this.pz[i], this.vol[i], this.mat[i], forced);
+    if (this.vol[i] > 0 && this.hooks.onLand) this.hooks.onLand(this.px[i], this.pz[i], this.vol[i], this.mat[i], forced, this.prot[i]);
     this.landed++;
   }
   _remove(i) {
     const n = --this.n;
     if (i === n) return;
-    for (const k of ['px', 'py', 'pz', 'vx', 'vy', 'vz', 'rx', 'ry', 'rz', 'wx', 'wy', 'wz', 'rad', 'vol', 'mat', 'type', 'life', 'bounces']) this[k][i] = this[k][n];
+    for (const k of ['px', 'py', 'pz', 'vx', 'vy', 'vz', 'rx', 'ry', 'rz', 'wx', 'wy', 'wz', 'rad', 'vol', 'mat', 'type', 'life', 'bounces', 'prot']) this[k][i] = this[k][n];
     for (let k = 0; k < 3; k++) this.colors[i * 3 + k] = this.colors[n * 3 + k];
   }
   update(dt, gravity = 9.81) {

@@ -15,16 +15,16 @@ function haulRoad(ctx, o = {}) {
   const xo = (z) => 8.5 + Math.sin(z * 0.018) * 22 * smoothstep(50, 95, Math.abs(z));
   for (let z = half + 2; z >= -half - 2; z -= 16) pts.push([xo(z), z]);
   ctx.road(pts, { width: o.width ?? 6.5, blend: o.blend ?? 5, surf: o.surf ?? MAT.GRAVEL, skin: o.skin ?? 0.5, sub: o.sub, pave: o.pave, keep: 4 });
-  const bay = { x: 8.5, z: -3, yaw: Math.PI };   // truck faces -z
-  const iN = pts.findIndex((p) => p[1] < bay.z);
-  ctx.truck.in = pts.slice(0, iN).map((p) => ({ x: p[0], z: p[1] })).concat([{ x: bay.x, z: bay.z + 14 }]);
-  ctx.truck.out = [{ x: bay.x, z: bay.z - 8 }].concat(pts.slice(iN).map((p) => ({ x: p[0], z: p[1] })));
+  const bay = { x: 8.5, z: -3, yaw: Math.PI };   // truck faces -z; the bay marks the centre of its load bed
+  ctx.truck.in = pts.filter((p) => p[1] > bay.z + 6).map((p) => ({ x: p[0], z: p[1] })).concat([{ x: bay.x, z: bay.z }]);
+  ctx.truck.out = pts.filter((p) => p[1] < bay.z - 14).map((p) => ({ x: p[0], z: p[1] }));
   ctx.truck.bay = bay;
 }
 
 function padBlend(ctx, x, z) { return 1 - smoothstep(ctx.pad.r0, ctx.pad.r1, Math.hypot(x - ctx.pad.x, z - ctx.pad.z)); }
 
 function scatterTrees(ctx, sc, count, kinds, densFn, tint) {
+  count = Math.round(count * (ctx.world.q.sceneryDensity ?? 1));
   const pts = ctx.scatter(count, (x, z, h, sl) => (sl > 0.5 ? false : densFn(x, z, h)), 60);
   for (const [x, z] of pts) {
     const kind = kinds[(ctx.rng.next() * kinds.length) | 0];
@@ -33,6 +33,7 @@ function scatterTrees(ctx, sc, count, kinds, densFn, tint) {
 }
 
 function boulders(ctx, props, count, rmin, rmax, o = {}) {
+  count = Math.round(count * (0.55 + 0.45 * (ctx.world.q.sceneryDensity ?? 1)));
   const pts = ctx.scatter(count, (x, z, h, sl) => (o.fn ? o.fn(x, z, h, sl) : true), 40);
   for (const [x, z] of pts) {
     const r = rmin + Math.pow(ctx.rng.next(), o.pow ?? 2.2) * (rmax - rmin);
@@ -229,6 +230,10 @@ export const MAPS = [
         if (dx * dx + dz * dz > 0.5) hf.rk[idx] = hf.h[idx] + 1;
       }
       ctx.paintCircle(0, 0, 42, MAT.GRAVEL, 0.7, 0.3);
+      const cpLevel = hf.heightAt(-60, -50);
+      ctx.flattenRect(-60, -50, 17, 15, 0, 9, cpLevel);
+      ctx.flattenRect(-50, -26, 8, 8, 0, 5, hf.heightAt(-50, -26));
+      ctx.markRect(-60, -50, 19, 17);
       setupWorkPad(ctx, { heapA: MAT.GRAVEL, heapB: MAT.SAND });
       ctx.finish();
       // stockpile of blasted rock with boulders
@@ -365,7 +370,7 @@ export const MAPS = [
   {
     id: 'forest', name: 'Logging Forest', icon: '🌲', accent: '#5fa55a',
     blurb: 'Dense woodland with a stream, muddy logging roads, stumps and log piles. Try the grapple on the logs!',
-    palette: pal({ [MAT.GRASS]: 0x4e7a34, [MAT.TOPSOIL]: 0x3d2f22, [MAT.DIRT]: 0x6b5238, [MAT.CLAY]: 0x8a6444, [MAT.MUD]: 0x372a1e, [MAT.GRAVEL]: 0x7f7a72 }),
+    palette: pal({ [MAT.GRASS]: 0x4e7a34, [MAT.TOPSOIL]: 0x5a4531, [MAT.DIRT]: 0x7a5d3f, [MAT.CLAY]: 0x946b47, [MAT.MUD]: 0x45362a, [MAT.GRAVEL]: 0x7f7a72 }),
     grassAlt: 0x7a8a3c, stones: [0x6f6b62, 0x5d5a52, 0x80796c], rocks: [0x6a675f, 0x7a766c, 0x5b5850],
     decor: { grassDensity: 2.6, pebbleScale: 0.9, grass: [0x45752f, 0x5a8a38, 0x3d6a2c] },
     weather: 'cloudy', time: 9.5, gravity: 9.81, treeTint: [0.85, 0.95, 0.85],

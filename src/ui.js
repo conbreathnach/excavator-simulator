@@ -555,20 +555,24 @@ export class UI {
     const mkStick = (side) => {
       const base = h('div', { class: 'stick ' + side }, h('div', { class: 'knob' }), h('div', { class: 'slabel' }));
       let pid = null;
+      const knob = base.firstChild;
       const setVal = (x, y) => {
         if (side === 'l') { state.lx = x; state.ly = y; } else { state.rx = x; state.ry = y; }
-        base.firstChild.style.transform = `translate(${x * 46}px, ${-y * 46}px)`;
+        const rc = base.getBoundingClientRect(), kr = knob.offsetWidth / 2, kh = knob.offsetHeight / 2;
+        knob.style.transform = `translate(${x * Math.max(0, rc.width / 2 - kr - 2)}px, ${-y * Math.max(0, rc.height / 2 - kh - 2)}px)`;
       };
       base._reset = () => setVal(0, 0);
       const move = (e) => {
         if (e.pointerId !== pid) return;
         const rc = base.getBoundingClientRect();
-        let x = (e.clientX - (rc.left + rc.width / 2)) / (rc.width / 2), y = -(e.clientY - (rc.top + rc.height / 2)) / (rc.height / 2);
-        const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
-        if (state.mode === 'drive') x = 0;
+        // the knob follows the finger until it reaches the rim, so measure against the knob's travel
+        const rx = Math.max(10, rc.width / 2 - knob.offsetWidth / 2), ry = Math.max(10, rc.height / 2 - knob.offsetHeight / 2);
+        let x = (e.clientX - (rc.left + rc.width / 2)) / rx, y = -(e.clientY - (rc.top + rc.height / 2)) / ry;
+        if (state.mode === 'drive') { x = 0; y = clamp(y, -1, 1); }
+        else { const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } }
         setVal(Math.abs(x) < 0.08 ? 0 : x, Math.abs(y) < 0.08 ? 0 : y);
       };
-      base.addEventListener('pointerdown', (e) => { pid = e.pointerId; base.setPointerCapture(pid); e.stopPropagation(); move(e); this.game.input.lastDevice = 'touch'; state.active = true; });
+      base.addEventListener('pointerdown', (e) => { pid = e.pointerId; try { base.setPointerCapture(pid); } catch (err) { /* synthetic or already-released pointer */ } e.stopPropagation(); move(e); this.game.input.lastDevice = 'touch'; state.active = true; });
       base.addEventListener('pointermove', (e) => { move(e); e.stopPropagation(); });
       const up = (e) => { if (e.pointerId === pid) { pid = null; setVal(0, 0); } };
       base.addEventListener('pointerup', up); base.addEventListener('pointercancel', up);
@@ -577,7 +581,7 @@ export class UI {
     this.stickL = mkStick('l'); this.stickR = mkStick('r');
     const btn = (label, cls, down, up) => {
       const b = h('button', { class: 'tb ' + cls }, label);
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); b.setPointerCapture(e.pointerId); b.classList.add('down'); this.game.input.lastDevice = 'touch'; state.active = true; down(); });
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } b.classList.add('down'); this.game.input.lastDevice = 'touch'; state.active = true; down(); });
       const u = (e) => { b.classList.remove('down'); up && up(); };
       b.addEventListener('pointerup', u); b.addEventListener('pointercancel', u);
       return b;

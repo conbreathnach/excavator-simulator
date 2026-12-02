@@ -64,6 +64,7 @@ export class Heightfield {
     this.fill = new Uint8Array(n).fill(MAT.FILL);
     this.tint = new Uint8Array(n);
     this.rut = new Uint8Array(n);
+    this.lock = new Uint8Array(n);       // 1 = stable bored hole (exempt from slumping until disturbed)
     this.waterLevel = -1e4;
     this.rockMat = MAT.ROCK;
     this.topMat = MAT.TOPSOIL;     // material of the layer between `skin` and `top`
@@ -194,6 +195,7 @@ export class Heightfield {
   /** In-situ strata material at the current ground level of vertex idx. */
   insituMat(idx) {
     const d = this.h0[idx] - this.g[idx];
+    if (d < -0.03) return this.fill[idx];      // compacted fill above the original ground
     if (d < this.skin[idx] * 0.02) return this.surf[idx];
     if (d < this.top[idx] * 0.02) return this.topMat;
     return this.sub[idx];
@@ -254,6 +256,7 @@ export class Heightfield {
       this.qHead = (this.qHead + 1) & this.qMask;
       this.inQ[idx] = 0;
       processed++;
+      if (this.lock[idx]) continue;
       let soft = h[idx] - this.floorIdx(idx);
       if (soft <= 0.003) continue;
       const i = idx % W, j = (idx / W) | 0;
@@ -268,6 +271,7 @@ export class Heightfield {
           const ii = i + di;
           if (ii < 0 || ii > N) continue;
           const nidx = jj * W + ii;
+          if (this.lock[nidx]) continue;
           const dist = di && dj ? diag : cell;
           const d = h[idx] - h[nidx];
           // original relief is considered stable
@@ -305,7 +309,7 @@ export class Heightfield {
    * Deposit `vol` m3 of loose material `mat` at (x,z) using a gaussian-ish kernel.
    * @returns {number} the volume actually added
    */
-  deposit(x, z, vol, mat = MAT.FILL, sigma = 0) {
+  deposit(x, z, vol, mat = MAT.FILL, sigma = 0, protect = false) {
     if (vol <= 0) return 0;
     const cell = this.cell, W = this.W;
     if (!sigma) sigma = Math.max(0.45 * cell, 0.12 * Math.cbrt(vol) * 2);
@@ -315,13 +319,15 @@ export class Heightfield {
     const j0 = Math.max(0, cj - rad), j1 = Math.min(this.N, cj + rad);
     const inv2s2 = 1 / (2 * sigma * sigma);
     let sumW = 0;
+    const landsInHole = !protect && this.lock[this.nearestIdx(x, z)] === 1;
     const ws = this._ws || (this._ws = new Float32Array(1024));
     let n = 0;
     for (let j = j0; j <= j1; j++) {
       const dz = this.minZ + j * cell - z;
       for (let i = i0; i <= i1; i++) {
         const dx = this.minX + i * cell - x;
-        const w = Math.exp(-(dx * dx + dz * dz) * inv2s2);
+        let w = Math.exp(-(dx * dx + dz * dz) * inv2s2);
+        if (this.lock[j * W + i]) { if (landsInHole) this.lock[j * W + i] = 0; else w = 0; }
         ws[n++] = w; sumW += w;
         if (n >= 1024) break;
       }
@@ -334,6 +340,7 @@ export class Heightfield {
       for (let i = i0; i <= i1; i++) {
         const w = ws[n++];
         const k = j * W + i;
+        if (w <= 0) continue;
         this.h[k] += w * scale;
         if (w / sumW > 0.12 || w > 0.5) this.fill[k] = mat;
         this.queueRelax(k);
@@ -356,6 +363,7 @@ export class Heightfield {
     if (target < floor) target = floor;
     const h = this.h[idx];
     if (target >= h) { this.cutLoose = 0; this.cutBank = 0; return 0; }
+    this.lock[idx] = 0;
     const g = this.g[idx];
     const loose = h - g > 0 ? h - g : 0;
     const tot = h - target;

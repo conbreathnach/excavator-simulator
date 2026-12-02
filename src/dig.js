@@ -456,8 +456,10 @@ export class DigSystem {
     _v.set(dig.tip[0], dig.tip[1], dig.tip[2]).applyMatrix4(M);
     const interval = 1 / (dig.rate ?? 8);
     const ground = hf.heightAt(_v.x, _v.z);
-    const touching = _v.y <= ground + 0.12 * machine.S;
+    const gap = _v.y - ground;
+    const touching = gap <= 0.3 * machine.S;      // the chisel slides ~30 cm in its bushing
     att.state.touching = touching;
+    att.state.extend = touching ? clamp(gap, 0, 0.3 * machine.S) / machine.S : 0;
     if (this.hitTimer > 0) return;
     this.hitTimer = interval;
     this.events.push({ type: 'hit', x: _v.x, y: _v.y, z: _v.z, power: touching ? 1 : 0.35 });
@@ -473,8 +475,8 @@ export class DigSystem {
     const power = machine.cls.power;
     let depth;
     if (m.soft) depth = 0.02;
-    else depth = (0.075 - m.hard * 0.045) * power * (0.7 + 0.3 * S);   // harder = slower
-    const R = 0.34 * Math.max(S, 0.7);
+    else depth = (0.11 - m.hard * 0.07) * power * (0.7 + 0.3 * S);   // harder = slower
+    const R = 0.45 * Math.max(S, 0.7);
     this.breakAt(x, z, depth, R, m.soft);
     o.hit = 1;
     this._dust(x, _v.y, z, mat, m.soft ? 3 : 4, 1.1, 1.3);
@@ -496,47 +498,50 @@ export class DigSystem {
   /** Break hard ground (or pound soft ground) around (x,z). Returns volume of rubble produced. */
   breakAt(x, z, depth, radius, soft = false) {
     const hf = this.hf, W = hf.W;
+    radius = Math.max(radius, hf.cell * 1.15);
     const i0 = Math.max(0, Math.floor((x - radius - hf.minX) * hf.invCell)), i1 = Math.min(hf.N, Math.ceil((x + radius - hf.minX) * hf.invCell));
     const j0 = Math.max(0, Math.floor((z - radius - hf.minZ) * hf.invCell)), j1 = Math.min(hf.N, Math.ceil((z + radius - hf.minZ) * hf.invCell));
+    // normalised kernel so each hit removes the same volume regardless of vertex alignment
+    const ids = this._bk || (this._bk = new Int32Array(256)), ws = this._bw || (this._bw = new Float32Array(256));
+    let n = 0, sumW = 0;
+    for (let j = j0; j <= j1 && n < 256; j++) for (let i = i0; i <= i1 && n < 256; i++) {
+      const d = Math.hypot(hf.minX + i * hf.cell - x, hf.minZ + j * hf.cell - z);
+      if (d > radius) continue;
+      const w = Math.pow(1 - d / radius, 1.3);
+      ids[n] = j * W + i; ws[n] = w; sumW += w; n++;
+    }
+    if (sumW <= 0) return 0;
+    const vHit = Math.PI * radius * radius * depth * 0.42;
+    const scale = vHit / (sumW * hf.cellArea);
     let vol = 0, rubbleMat = MAT.GRAVEL;
-    for (let j = j0; j <= j1; j++) {
-      for (let i = i0; i <= i1; i++) {
-        const dx = hf.minX + i * hf.cell - x, dz = hf.minZ + j * hf.cell - z;
-        const d = Math.hypot(dx, dz);
-        if (d > radius) continue;
-        const w = Math.pow(1 - d / radius, 1.3);
-        const idx = j * W + i;
-        const a = depth * w;
-        if (soft) {
-          // pounding soft ground: compact slightly
-          const c = hf.compact(idx, a * 0.6, 0.4);
-          vol += 0;
-          continue;
-        }
-        const h = hf.h[idx];
-        let removed = 0, mat = MAT.ROCK;
-        if (hf.hasPavement(idx) && h <= hf.pt[idx] + 0.004) {
-          const dd = Math.min(a, hf.pt[idx] - hf.pb[idx]);
-          hf.pt[idx] -= dd; hf.h[idx] -= dd; if (hf.g[idx] > hf.h[idx]) hf.g[idx] = hf.h[idx];
-          removed = dd; mat = hf.pmat[idx];
-        } else if (h <= hf.rk[idx] + 0.004) {
-          hf.rk[idx] -= a; hf.h[idx] -= a; if (hf.g[idx] > hf.h[idx]) hf.g[idx] = hf.h[idx];
-          removed = a; mat = hf.rockMat;
-        } else if (!MATS[hf.surfaceMatIdx(idx)].soft) {
-          // frozen ground / ice etc: lower ground + surface
-          hf.h[idx] -= a; hf.g[idx] = Math.min(hf.g[idx], hf.h[idx]);
-          removed = a; mat = hf.surfaceMatIdx(idx);
-        }
-        vol += removed * hf.cellArea * MATS[mat].swell;
-        rubbleMat = mat;
+    for (let k = 0; k < n; k++) {
+      const idx = ids[k];
+      const a = Math.min(0.14, scale * ws[k]);
+      if (soft) { hf.compact(idx, a * 0.6, 0.4); continue; }
+      const h = hf.h[idx];
+      let removed = 0, mat = MAT.ROCK;
+      const fl = hf.floorIdx(idx);
+      if (h - fl < 0.55 && hf.hasPavement(idx) && fl === hf.pt[idx]) {
+        // the chisel reaches the pavement through any thin rubble cover
+        const dd = Math.min(a, hf.pt[idx] - hf.pb[idx]);
+        hf.pt[idx] -= dd; hf.g[idx] -= dd; hf.h[idx] -= dd;
+        removed = dd; mat = hf.pmat[idx];
+      } else if (h - fl < 0.55 && fl === hf.rk[idx] && !hf.hasPavement(idx)) {
+        hf.rk[idx] -= a; hf.g[idx] -= a; hf.h[idx] -= a;
+        removed = a; mat = hf.rockMat;
+      } else {
+        const sm = hf.surfaceMatIdx(idx);
+        if (!MATS[sm].soft && h - fl < 0.55) { hf.h[idx] -= a; hf.g[idx] = Math.min(hf.g[idx], hf.h[idx]); removed = a; mat = sm; }
       }
+      vol += removed * hf.cellArea * MATS[mat].swell;
+      if (removed > 0) rubbleMat = mat;
     }
     if (vol > 0) {
-      // rubble thrown to the rim of the crater
-      const n = 4;
-      for (let k = 0; k < n; k++) {
-        const a = Math.random() * 6.283, rr = radius * (0.9 + Math.random() * 0.5);
-        hf.deposit(x + Math.cos(a) * rr, z + Math.sin(a) * rr, vol * 0.9 / n, rubbleMat, 0.3);
+      // rubble thrown out around the crater
+      const nr = 4;
+      for (let q = 0; q < nr; q++) {
+        const a = Math.random() * 6.283, rr = radius * (1.7 + Math.random() * 1.1);
+        hf.deposit(x + Math.cos(a) * rr, z + Math.sin(a) * rr, vol * 0.85 / nr, rubbleMat, 0.3);
       }
       this.stats.dug += vol;
     }
@@ -625,7 +630,7 @@ export class DigSystem {
     const M = (att.digFrame || att.group).matrixWorld;
     _v.set(dig.tip[0], dig.tip[1], dig.tip[2]).applyMatrix4(M);
     const S = machine.S;
-    const R = dig.radius * S;
+    const R = Math.max(dig.radius * S, hf.cell * 0.8);
     const idx = hf.nearestIdx(_v.x, _v.z);
     const ground = hf.heightAt(_v.x, _v.z);
     if (_v.y > ground + 0.05) return 0;
@@ -652,6 +657,7 @@ export class DigSystem {
       const want = Math.min(h - _v.y, rate / Math.max(1e-3, Math.PI * R * R) * 2);
       if (want <= 0) continue;
       hf.cut(k, h - want);
+      hf.lock[k] = 1;
       vol += (hf.cutLoose + hf.cutBank * MATS[hf.cutMat].swell) * hf.cellArea;
     }
     if (vol > 0) {
@@ -659,10 +665,10 @@ export class DigSystem {
       const nR = 6;
       for (let q = 0; q < nR; q++) {
         const a = (q / nR) * 6.283 + Math.random();
-        hf.deposit(_v.x + Math.cos(a) * (R + 0.4 * S), _v.z + Math.sin(a) * (R + 0.4 * S), vol / nR, mat, 0.28 * S + 0.12);
+        hf.deposit(_v.x + Math.cos(a) * (R + 0.55 * S), _v.z + Math.sin(a) * (R + 0.55 * S), vol / nR, mat, 0.28 * S + 0.12, true);
       }
       const deb = this.fx.debris;
-      if (Math.random() < 0.5) deb.spawnSoil(_v.x, ground + 0.1, _v.z, (Math.random() - 0.5) * 2, 2.5, (Math.random() - 0.5) * 2, 0.004, mat);
+      if (Math.random() < 0.5) { const aa = Math.random() * 6.283, sp = 2.2 + Math.random() * 1.6; deb.spawnSoil(_v.x, ground + 0.1, _v.z, Math.cos(aa) * sp, 2.8, Math.sin(aa) * sp, 0.004, mat, 1, 1); }
       this._dust(_v.x, ground, _v.z, mat, 1, 0.7);
       hf.markDirtyRect(i0, j0, i1, j1); hf.queueRect(i0, j0, i1, j1);
       this.events.push({ type: 'scrape', x: _v.x, y: _v.y, z: _v.z, mat, power: 0.7 });
@@ -673,39 +679,41 @@ export class DigSystem {
   // --------------------------------------------------------------- compactor
   stepCompactor(dt, machine, att, ctl) {
     const hf = this.hf, o = this.out, dig = att.dig;
-    const vib = ctl && ctl.activate > 0.2 && machine.s.engineOn;
+    const vib = !!(ctl && ctl.activate > 0.2 && machine.s.engineOn);
     att.state.vib = vib;
-    if (!vib) return;
-    o.compact = 1;
+    if (vib) o.compact = 1;
     const M = (att.digFrame || att.group).matrixWorld;
     const S = machine.S;
-    const hw = dig.w * 0.5 * S, hd = dig.d * 0.5 * S;
+    const hw = Math.max(dig.w * 0.5 * S, hf.cell * 0.55), hd = Math.max(dig.d * 0.5 * S, hf.cell * 0.55);
     _v.set(0, dig.bottom, 0).applyMatrix4(M);
-    // plate axes in world
     const e = M.elements;
     const ax = [e[0], e[2]], az = [e[8], e[10]];
-    const al = Math.hypot(ax[0], ax[1]), bl = Math.hypot(az[0], az[1]);
+    const al = Math.hypot(ax[0], ax[1]) || 1, bl = Math.hypot(az[0], az[1]) || 1;
     const R = Math.hypot(hw, hd);
     const i0 = Math.max(0, Math.floor((_v.x - R - hf.minX) * hf.invCell)), i1 = Math.min(hf.N, Math.ceil((_v.x + R - hf.minX) * hf.invCell));
     const j0 = Math.max(0, Math.floor((_v.z - R - hf.minZ) * hf.invCell)), j1 = Math.min(hf.N, Math.ceil((_v.z + R - hf.minZ) * hf.invCell));
-    // plate plane height (use plate bottom centre y, tilt ignored for the plate)
     const yp = _v.y;
-    let any = false;
+    let any = false, hardPen = 0;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const dx = hf.minX + i * hf.cell - _v.x, dz = hf.minZ + j * hf.cell - _v.z;
       const lx = (dx * ax[0] + dz * ax[1]) / (al * al), lz = (dx * az[0] + dz * az[1]) / (bl * bl);
-      if (Math.abs(lx) > hw * 1.05 || Math.abs(lz) > hd * 1.05) continue;
+      if (Math.abs(lx) > hw || Math.abs(lz) > hd) continue;
       const k = j * hf.W + i;
-      const h = hf.h[k];
-      if (h <= yp + 0.003) continue;
-      if (hf.softIdx(k) < 0.005) continue;
-      const a = Math.min(h - yp, 0.9 * dt + (h - yp) * 2.5 * dt);
-      hf.h[k] -= a;
-      hf.g[k] = Math.min(hf.g[k], hf.h[k]);
-      hf.fill[k] = MAT.DIRT;
-      hf.rut[k] = Math.min(255, hf.rut[k] + 3);
-      any = true;
+      const pen = hf.h[k] - yp;
+      if (pen <= 0.003) continue;
+      if (hf.softIdx(k) < 0.005) { if (pen > hardPen) hardPen = pen; continue; }
+      const loose = hf.h[k] - hf.g[k];
+      if (vib && loose > 0.01) {
+        // loose fill is compacted into in-situ ground, losing ~22% of its thickness
+        const dl = loose * Math.min(1, 3.5 * dt);
+        hf.h[k] -= dl * 0.22; hf.g[k] += dl * 0.78;
+        hf.rut[k] = Math.min(255, hf.rut[k] + 2);
+        any = true;
+      }
+      const pen2 = hf.h[k] - yp;
+      if (pen2 > hardPen) hardPen = pen2;
     }
+    o.hardPen = Math.max(o.hardPen, hardPen);
     if (any) {
       hf.markDirtyRect(i0, j0, i1, j1); hf.queueRect(i0, j0, i1, j1);
       this._dust(_v.x, _v.y, _v.z, hf.surfaceMatAt(_v.x, _v.z), 1, 0.7);

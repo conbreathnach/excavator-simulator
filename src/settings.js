@@ -11,15 +11,15 @@ export const isMobile = (() => {
 export const QUALITY = {
   low: {
     cells: 320, shadows: 0, terrainShadows: false, triplanar: false, lod0: 48, lod1: 100, viewDist: 340,
-    pebbleRadius: 12, grassRadius: 18, decorDensity: 0.55, rain: 900, snow: 700, dust: 260, debris: 260, pixelRatio: 1, antialias: false, trucks: true,
+    pebbleRadius: 12, grassRadius: 18, decorDensity: 0.55, sceneryDensity: 0.45, rain: 900, snow: 700, dust: 260, debris: 260, pixelRatio: 1, antialias: false, trucks: true,
   },
   medium: {
     cells: 384, shadows: 1, terrainShadows: false, triplanar: false, lod0: 60, lod1: 130, viewDist: 420,
-    pebbleRadius: 20, grassRadius: 30, decorDensity: 0.8, rain: 1600, snow: 1300, dust: 450, debris: 420, pixelRatio: 1.25, antialias: false, trucks: true,
+    pebbleRadius: 20, grassRadius: 30, decorDensity: 0.8, sceneryDensity: 0.72, rain: 1600, snow: 1300, dust: 450, debris: 420, pixelRatio: 1.25, antialias: false, trucks: true,
   },
   high: {
     cells: 512, shadows: 2, terrainShadows: true, triplanar: true, lod0: 75, lod1: 160, viewDist: 520,
-    pebbleRadius: 26, grassRadius: 42, decorDensity: 1, rain: 2600, snow: 2200, dust: 700, debris: 600, pixelRatio: 1.75, antialias: true, trucks: true,
+    pebbleRadius: 26, grassRadius: 42, decorDensity: 1, sceneryDensity: 1, rain: 2600, snow: 2200, dust: 700, debris: 600, pixelRatio: 1.75, antialias: true, trucks: true,
   },
 };
 

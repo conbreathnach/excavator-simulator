@@ -16,7 +16,7 @@ for (const def of MAPS) {
   hf.palette = def.palette.slice();
   const physics = new Physics(hf);
   const rng = new Rand(42);
-  const world = { hf, physics, group: new THREE.Group(), scene };
+  const world = { hf, physics, group: new THREE.Group(), scene, q: { sceneryDensity: Number(process.env.DENS || 1) } };
   world.scenery = new Scenery(scene, physics, hf, rng.fork(9));
   world.props = new Props(scene, physics, hf, { rocks: def.rocks }, rng.fork(3));
   const ctx = new MapCtx(world, 12345);

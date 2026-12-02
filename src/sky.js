@@ -6,10 +6,10 @@ const C = (h) => new THREE.Color(h);
 
 // colour keyframes indexed by sun elevation
 const KEYS = [
-  { e: -0.25, zenith: 0x02040c, horizon: 0x0b1224, sun: 0x8fa8ff, sunI: 0.45, hemiSky: 0x1b2a52, hemiGnd: 0x0b0e16, hemiI: 0.55, fog: 0x0a1020, exp: 1.25 },
-  { e: -0.06, zenith: 0x141f45, horizon: 0x5a4a6e, sun: 0xff8f5a, sunI: 0.3, hemiSky: 0x56648f, hemiGnd: 0x2a2630, hemiI: 0.6, fog: 0x4f4468, exp: 1.15 },
-  { e: 0.06, zenith: 0x3a5ea8, horizon: 0xf3a56d, sun: 0xffb066, sunI: 1.6, hemiSky: 0xa9b8d8, hemiGnd: 0x4f3f30, hemiI: 0.8, fog: 0xe3a37a, exp: 1.05 },
-  { e: 0.3, zenith: 0x3d86d8, horizon: 0xcfdfee, sun: 0xffe9c8, sunI: 2.9, hemiSky: 0xc4dcff, hemiGnd: 0x65553a, hemiI: 1.1, fog: 0xc6d9ea, exp: 1.0 },
+  { e: -0.25, zenith: 0x050a1c, horizon: 0x16213f, sun: 0xa8bcff, sunI: 1.0, hemiSky: 0x3d5394, hemiGnd: 0x1e2234, hemiI: 1.25, fog: 0x101a33, exp: 1.5 },
+  { e: -0.06, zenith: 0x1c2b5c, horizon: 0x7a5c86, sun: 0xff9a66, sunI: 0.8, hemiSky: 0x7584b4, hemiGnd: 0x38323c, hemiI: 1.1, fog: 0x6a5a80, exp: 1.3 },
+  { e: 0.06, zenith: 0x3a5ea8, horizon: 0xf3a56d, sun: 0xffb066, sunI: 2.6, hemiSky: 0xb4c0dc, hemiGnd: 0x58463a, hemiI: 1.15, fog: 0xe3a37a, exp: 1.12 },
+  { e: 0.3, zenith: 0x3d86d8, horizon: 0xcfdfee, sun: 0xffe9c8, sunI: 3.0, hemiSky: 0xc4dcff, hemiGnd: 0x65553a, hemiI: 1.12, fog: 0xc6d9ea, exp: 1.0 },
   { e: 0.7, zenith: 0x2f7fe0, horizon: 0xbad8f4, sun: 0xfff4e0, sunI: 3.3, hemiSky: 0xcfe6ff, hemiGnd: 0x6d5c3c, hemiI: 1.2, fog: 0xc2daf0, exp: 1.0 },
 ];
 const _a = new THREE.Color(), _b = new THREE.Color();
@@ -255,8 +255,8 @@ export class Sky {
     const sunUp = smoothstep(-0.05, 0.03, e);
     const li = wx.light;
     this.sun.color.copy(P.sun);
-    const sunLight = P.sunI * li * sunUp + 0.45 * moonUp * (1 - sunUp);
-    this.sun.intensity = Math.max(0.04, sunLight);
+    const sunLight = P.sunI * li * sunUp + 0.8 * li * moonUp * (1 - sunUp);
+    this.sun.intensity = Math.max(0.05, sunLight);
     const useDir = e > -0.04 ? this.dir : this._moon(this.dir);
     // shadow follows the player and snaps to texels to avoid shimmer
     const fp = followPos || camPos;

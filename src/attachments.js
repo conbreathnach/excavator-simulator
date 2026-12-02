@@ -70,7 +70,15 @@ export class Attachment {
   attach(machine) {}
   detach() { this.release && this.release(true); }
   update(dt, c, machine, ctx) {}
-  tipWorld(out) { (this.digFrame || this.group).updateWorldMatrix(true, false); return out.set(0, this.trackY, 0).applyMatrix4((this.digFrame || this.group).matrixWorld); }
+  tipWorld(out) {
+    const f = this.digFrame || this.group;
+    f.updateWorldMatrix(true, false);
+    const d = this.dig;
+    if (d && d.tip) out.set(d.tip[0], d.tip[1], d.tip[2]);
+    else if (d && d.bottom != null) out.set(0, d.bottom, 0);
+    else out.set(0, this.trackY, 0);
+    return out.applyMatrix4(f.matrixWorld);
+  }
 }
 
 // ------------------------------------------------------------------ buckets
@@ -334,7 +342,8 @@ export class Breaker extends Attachment {
     this.t = (this.t || 0) + dt;
     if (active) {
       const f = 8 * Math.PI * 2;
-      this.chisel.position.y = -1.5 + (Math.sin(this.t * f) * 0.5 - 0.5) * 0.07 * (this.state.touching ? 0.4 : 1);
+      const ext = this.state.touching ? (this.state.extend || 0) : 0;
+      this.chisel.position.y = -1.5 - ext + (Math.sin(this.t * f) * 0.5 - 0.5) * 0.06 * (this.state.touching ? 0.4 : 1);
       this.group.position.x = (Math.random() - 0.5) * 0.006; this.group.position.z = (Math.random() - 0.5) * 0.006;
     } else { this.chisel.position.y = -1.5; this.group.position.x = 0; this.group.position.z = 0; }
   }
@@ -536,19 +545,20 @@ export class Magnet extends Attachment {
       const frame = this.group;
       frame.updateWorldMatrix(true, false);
       const S = machine.S;
-      _p.set(0, -1.1, 0).applyMatrix4(frame.matrixWorld);
+      _p.set(0, -0.95, 0).applyMatrix4(frame.matrixWorld);
       const px = _p.x, py = _p.y, pz = _p.z;
       for (const b of world.physics.bodies) {
         if (!b.alive || b.grabbed || !b.user.ferrous || b.fixed) continue;
         const d = Math.hypot(b.p[0] - px, b.p[1] - py, b.p[2] - pz);
         if (d < 1.7 * S) {
           b.wake();
-          const k = 14 * (1 - d / (1.7 * S));
+          const k = 38 * (1 - d / (1.7 * S));
           b.v[0] += (px - b.p[0]) * k * dt; b.v[1] += (py - b.p[1]) * k * dt + 9.8 * dt; b.v[2] += (pz - b.p[2]) * k * dt;
-          if (d < 0.7 * S + b.radius * 0.4 && !this.grabber.held && b.mass < machine.cls.mass * 170) {
+          if (d < 0.85 * S + b.radius * 0.5 && !this.grabber.held && b.mass < machine.cls.mass * 170) {
             this.grabber.held = b; b.grabbed = true; b.asleep = false;
             _m.compose(_p.set(b.p[0], b.p[1], b.p[2]), _q.set(b.q[0], b.q[1], b.q[2], b.q[3]), _s.set(1, 1, 1));
             this.grabber.rel.copy(frame.matrixWorld).invert().multiply(_m);
+            this.grabber.rel.setPosition(0, -1.0 - b.radius * 0.45, 0);   // snap under the plate
             this.grabber.last.set(b.p[0], b.p[1], b.p[2]);
             world.events.push({ type: 'grab', x: b.p[0], y: b.p[1], z: b.p[2] });
           }

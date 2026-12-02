@@ -484,6 +484,16 @@ export class Scenery {
     }
   }
 
+  /** Hide static cells and tree groups beyond maxDist of the camera. */
+  cull(cam, maxDist) {
+    const lim = maxDist + CELL;
+    for (const g of this.trees.values()) {
+      if (!g.mesh) continue;
+      const cx = (g.cx + 0.5) * CELL, cz = (g.cz + 0.5) * CELL;
+      g.mesh.visible = Math.hypot(cx - cam.x, cz - cam.z) < lim;
+    }
+  }
+
   update(dt, time, night) {
     sceneryUniforms.time.value = time;
     sceneryUniforms.night.value = night;

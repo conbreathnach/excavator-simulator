@@ -90,7 +90,7 @@ export class World {
     this.debris.setPalette(this.tr.pal);
     this.group.add(this.dust.points, this.sparks.points, this.debris.mesh);
     this.debris.hooks.heightAt = (x, z) => hf.heightAt(x, z);
-    this.debris.hooks.onLand = (x, z, vol, mat) => { hf.deposit(x, z, vol, mat); };
+    this.debris.hooks.onLand = (x, z, vol, mat, forced, prot) => { hf.deposit(x, z, vol, mat, 0, !!prot); };
     this.debris.hooks.absorb = (x, y, z, vol, mat) => this.trucks.absorb(x, y, z, vol, mat);
     this.debris.hooks.onChipHit = (x, y, z, v, mat) => this.events.push({ type: 'chip', x, y, z, v, mat });
     this.dig = new DigSystem(hf, { dust: this.dust, sparks: this.sparks, debris: this.debris }, this.tr.pal);
@@ -188,6 +188,8 @@ export class World {
     this.decor.update(camPos, dt, this.time);
     this.water.update(dt, this.time, this.sky);
     this.scenery.update(dt, this.time, this.sky.getDarkness());
+    this._cullT = (this._cullT || 0) + dt;
+    if (this._cullT > 0.4) { this._cullT = 0; this.scenery.cull(camPos, this.q.viewDist); }
     if (camera) { const h = this.renderer.getSize(new THREE.Vector2()).y; this.dust.setScale(h * this.renderer.getPixelRatio(), camera.fov); this.sparks.setScale(h * this.renderer.getPixelRatio(), camera.fov); }
     const l = this.sky.hemi.color;
     const amb = 0.55 + 0.45 * (1 - this.sky.getDarkness());

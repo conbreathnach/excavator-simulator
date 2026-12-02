@@ -216,6 +216,7 @@ export class Trucks {
     const route = [];
     const sm = this._sample(this.route, this.route.len);
     route.push([this.pos.x, this.pos.z]);
+    route.push([this.pos.x - Math.sin(this.yaw) * 12, this.pos.z - Math.cos(this.yaw) * 12]);
     for (const p of this.pathOut) route.push([p.x, p.z]);
     this.route = this._buildRoute(route);
     this.s = 0; this.state = 'leaving'; this.speed = 0;
