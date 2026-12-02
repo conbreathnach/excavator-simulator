@@ -23,13 +23,23 @@ function h(tag, attrs = {}, ...kids) {
   return e;
 }
 
+// Onboarding tips; the wording follows the active input device and the lever pattern (ISO / SAE).
 export const TIPS = [
-  { id: 'engine', text: 'Engine idling. Move the levers to work the machine.', done: (c) => true, auto: 6 },
-  { id: 'swing', text: 'LEFT lever sideways swings the cab. Try it!', done: (c, d) => Math.abs(d.swingV) > 0.3 },
-  { id: 'boom', text: 'Lower the boom with the RIGHT lever to put the bucket on the ground.', done: (c, d) => d.toolDepth < 0.4 },
-  { id: 'dig', text: 'Dig! Drag the bucket toward you: pull the left lever back and curl the bucket (right lever left).', done: (c, d) => d.loadFrac > 0.25 },
-  { id: 'dump', text: 'Raise the boom, swing away, then uncurl the bucket (right lever right) to dump.', done: (c, d) => d.dumped },
-  { id: 'drive', text: 'Use the track pedals (LT / RT, or Q / E) to drive. Try the attachment menu (hold Y / Tab).', done: (c, d) => d.driven > 8 },
+  { id: 'engine', text: () => 'Engine idling. Move the levers to work the machine.', done: () => true, auto: 6 },
+  { id: 'swing', text: (dev) => (dev === 'touch' ? 'Push the LEFT pad sideways to swing the cab. Try it!' : dev === 'gamepad' ? 'Push the LEFT stick sideways to swing the cab. Try it!' : 'Press A / D to swing the cab left and right. Try it!'),
+    done: (c, d) => Math.abs(d.swingV) > 0.3 },
+  { id: 'boom', text: (dev, sae) => (dev === 'touch' ? `Lower the boom: push the ${sae ? 'LEFT' : 'RIGHT'} pad up until the bucket touches the ground.`
+    : dev === 'gamepad' ? `Lower the boom: push the ${sae ? 'LEFT' : 'RIGHT'} stick forward until the bucket touches the ground.`
+      : `Lower the boom with ${sae ? 'W' : '↑'} until the bucket touches the ground.`), done: (c, d) => d.toolDepth < 0.4 },
+  { id: 'dig', text: (dev, sae) => (dev === 'touch' ? `Dig! Pull the ${sae ? 'RIGHT' : 'LEFT'} pad down and curl the bucket (RIGHT pad left) at the same time.`
+    : dev === 'gamepad' ? `Dig! Pull the ${sae ? 'RIGHT' : 'LEFT'} stick back and curl the bucket (RIGHT stick left) at the same time.`
+      : `Dig! Pull the arm in (${sae ? '↓' : 'S'}) and curl the bucket (←) at the same time.`), done: (c, d) => d.loadFrac > 0.25 },
+  { id: 'dump', text: (dev, sae) => (dev === 'touch' ? `Raise the boom (${sae ? 'LEFT' : 'RIGHT'} pad down), swing over the truck or a heap, then uncurl the bucket (RIGHT pad right) to dump.`
+    : dev === 'gamepad' ? `Raise the boom (${sae ? 'LEFT' : 'RIGHT'} stick back), swing over the truck or a heap, then uncurl the bucket (RIGHT stick right) to dump.`
+      : `Raise the boom (${sae ? 'S' : '↓'}), swing over the truck or a heap (A / D), then uncurl the bucket (→) to dump.`), done: (c, d) => d.dumped },
+  { id: 'drive', text: (dev) => (dev === 'touch' ? 'Tap DIG to turn the pads into track pedals, push both up to drive. 🔧 opens the attachments.'
+    : dev === 'gamepad' ? 'Drive with the track pedals: LT / RT (one per track, LB / RB reverse). Hold Y for the attachment menu.'
+      : 'Drive with the track pedals: Q / E (Z / C reverse), or hold Shift + WASD. Tab opens the attachment menu.'), done: (c, d) => d.driven > 8 },
 ];
 
 export class UI {
@@ -302,7 +312,7 @@ export class UI {
         ['Space (hold)', 'Activate: hammer, auger, compactor, magnet'], ['H', 'Horn'], ['B', 'Lights'], ['Enter', 'Engine start / stop'],
         ['Y / U', 'Wipers / beacon'], ['V', 'Cycle camera'], ['Mouse drag', 'Look around (cab) / orbit'], ['Mouse wheel', 'Zoom'],
         ['Tab / 1-9', 'Attachment menu / quick select'], ['X', 'Minimap: terrain ↔ cut/fill'], ['` (backtick)', 'Set grade benchmark at the bucket'],
-        ['O', 'Toggle HUD'], ['\\', 'Travel speed hi/lo'], ['F2', 'Photo mode (hide HUD)'], ['F9', 'Performance overlay'], ['Esc / P', 'Pause']]));
+        ['O', 'Toggle HUD'], ['\\', 'Travel speed hi/lo'], ['F2', 'Photo mode (hide HUD)'], ['F8', 'Save screenshot (PNG)'], ['F9', 'Performance overlay'], ['Esc / P', 'Pause']]));
     } else {
       b.append(table([
         ['Left / right pad', 'The two levers (drag in any direction). Same pattern as above.'], ['DIG / DRIVE button', 'Switch the pads between levers and track pedals'],
@@ -383,7 +393,9 @@ export class UI {
     this._hud.cam = h('div', { id: 'hud-cam' });
     hud.append(tl, tr, bottom, this._hud.warn, this._hud.tip, this._hud.fps, this._hud.cam);
     r.append(hud);
-    this.photoBtn = h('button', { id: 'photo-exit', class: 'hidden', onclick: () => this.game.togglePhoto(false) }, '✕');
+    this.photoBtn = h('div', { id: 'photo-bar', class: 'hidden' },
+      h('button', { onclick: () => this.game.screenshot(), title: 'Save screenshot (F8)' }, '📷'),
+      h('button', { onclick: () => this.game.togglePhoto(false), title: 'Exit photo mode (F2)' }, '✕'));
     r.append(this.photoBtn);
   }
 
@@ -456,10 +468,15 @@ export class UI {
     const tip = TIPS[this.tipIndex];
     this.tipT += dt;
     el.classList.remove('hidden');
-    if (el.dataset.id !== tip.id) { el.dataset.id = tip.id; el.textContent = tip.text; this.tipT = 0; this.tipDone = false; }
+    const dev = this.game.input.lastDevice, sae = this.settings.get('controls.pattern') === 'sae';
+    const key = tip.id + '|' + dev + '|' + sae;
+    if (el.dataset.key !== key) {
+      if (el.dataset.id !== tip.id) { this.tipT = 0; this.tipDone = false; }
+      el.dataset.id = tip.id; el.dataset.key = key; el.textContent = tip.text(dev, sae);
+    }
     const ok = tip.auto ? this.tipT > tip.auto : tip.done(null, d);
     if (ok) { this.tipDone = true; el.classList.add('okay'); }
-    if (this.tipDone && this.tipT > 1.6 + (tip.auto ? 0 : 0.2)) { el.classList.remove('okay'); this.tipIndex++; this.tipT = 0; el.dataset.id = ''; }
+    if (this.tipDone && this.tipT > 1.6 + (tip.auto ? 0 : 0.2)) { el.classList.remove('okay'); this.tipIndex++; this.tipT = 0; el.dataset.id = ''; el.dataset.key = ''; }
     if (this.tipT > 50 && !this.tipDone) this.tipIndex++;
   }
 

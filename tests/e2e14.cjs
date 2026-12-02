@@ -1,0 +1,42 @@
+// UI flow: choose map/machine via real clicks, start, pause, change settings, reroll, back to menu, start again.
+const { open } = require('./lib.cjs');
+(async () => {
+  const t = await open({ viewport: { width: 1280, height: 720 } });
+  const { page } = t;
+  const G = (fn, arg) => page.evaluate(fn, arg);
+  const info = () => G(() => ({ state: __game.state, map: __game.world && __game.world.def.id, seed: __game.world && __game.world.seed, cls: __game.world && __game.world.machine.cls.id, att: __game.world && __game.world.machine.attachment.id, screen: __game.ui.current }));
+  await page.waitForFunction(() => window.__game && window.__game.state === 'menu', null, { timeout: 180000 });
+  console.log('menu', JSON.stringify(await info()));
+  await page.click('text=Choose Map'); await page.waitForTimeout(300);
+  await page.click('.card.map:has-text("City Site")'); await page.waitForTimeout(200);
+  await page.fill('#seed', '31337'); await page.dispatchEvent('#seed', 'change');
+  await page.selectOption('#mapWeather', 'rain');
+  await page.selectOption('#mapTime', '22');
+  await page.click('.row.end .primary');                    // Start here
+  await page.waitForFunction(() => window.__game.state === 'play', null, { timeout: 180000 });
+  console.log('after start', JSON.stringify(await info()), 'weather', await G(() => __game.world.sky.weatherName), 'time', await G(() => +__game.world.sky.time.toFixed(1)));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  console.log('paused', JSON.stringify(await info()));
+  await page.click('.screen:not(.hidden) >> text=Settings'); await page.waitForTimeout(300);
+  await page.selectOption('.screen:not(.hidden) select >> nth=0', 'low').catch((e) => console.log('quality select failed', e.message));
+  await page.waitForTimeout(500);
+  console.log('quality now', await G(() => __game.settings.get('quality')), 'N', await G(() => __game.world.hf.N), 'needsRebuild', await G(() => __game.needsRebuild));
+  await page.click('.screen:not(.hidden) >> text=Back'); await page.waitForTimeout(300);
+  console.log('screen after back', await G(() => __game.ui.current));
+  await page.click('#btn-resume'); await page.waitForTimeout(400);
+  console.log('resumed', JSON.stringify(await info()));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  await page.click('.screen:not(.hidden) >> text=New site'); await page.waitForFunction(() => window.__game.state === 'play', null, { timeout: 180000 }).catch(() => {}); await page.waitForTimeout(800);
+  console.log('after reroll', JSON.stringify(await info()), 'N', await G(() => __game.world.hf.N));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  await page.click('.screen:not(.hidden) >> text=Main menu'); await page.waitForTimeout(500);
+  console.log('main menu', JSON.stringify(await info()));
+  await page.click('.screen:not(.hidden) >> text=Choose Machine'); await page.waitForTimeout(300);
+  await page.click('.card.mach:has-text("Compact")'); await page.click('.screen:not(.hidden) >> .chip >> nth=3'); await page.waitForTimeout(200);
+  await page.click('.screen:not(.hidden) >> .row.end .primary');
+  await page.waitForFunction(() => window.__game.state === 'play', null, { timeout: 180000 });
+  console.log('compact started', JSON.stringify(await info()), 'livery', await G(() => __game.settings.get('machine.livery')));
+  await page.screenshot({ path: 'tests/out/e14_compact.png' });
+  if (t.errs.length) console.log('ERRORS:\n' + t.errs.join('\n')); else console.log('no errors');
+  await t.close();
+})().catch((e) => { console.error('FAIL', e); process.exit(1); });

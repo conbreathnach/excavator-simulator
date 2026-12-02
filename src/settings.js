@@ -5,7 +5,8 @@ export const isMobile = (() => {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
   const touch = 'ontouchstart' in window || navigator.maxTouchPoints > 1;
-  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (touch && Math.min(screen.width, screen.height) < 900);
+  const iPadOS = /Macintosh/i.test(ua) && navigator.maxTouchPoints > 1;          // iPadOS pretends to be a Mac
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || iPadOS || (touch && Math.min(screen.width, screen.height) < 900);
 })();
 
 export const QUALITY = {

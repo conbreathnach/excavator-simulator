@@ -124,7 +124,7 @@ Vibration feedback on impacts, breaker hits and hydraulic relief. The menus are 
 | V · mouse drag · wheel | Cycle camera · look/orbit · zoom |
 | Tab · 1–9 | Attachment menu · quick-select |
 | X · \` | Minimap cut/fill · set grade benchmark |
-| O · \\ · F2 · F9 | Toggle HUD · travel speed · photo mode · performance overlay |
+| O · \\ · F2 · F8 · F9 | Toggle HUD · travel speed · photo mode · save screenshot (PNG) · performance overlay |
 | Esc / P | Pause |
 
 ### Touch (phones & tablets, landscape)

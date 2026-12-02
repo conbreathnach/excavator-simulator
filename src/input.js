@@ -86,6 +86,7 @@ export class Input {
       case 'KeyF': break;
       case 'Home': j.add('resetView'); break;
       case 'F2': j.add('photo'); break;
+      case 'F8': j.add('shot'); break;
       case 'F9': j.add('perf'); break;
       default:
         if (/^Digit[1-9]$/.test(code)) j.add('attach' + code.slice(5));

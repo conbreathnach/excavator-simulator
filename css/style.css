@@ -196,5 +196,6 @@ body.touch .toast { font-size: 13px; padding: 6px 12px; }
 }
 @media (max-height: 520px) { .logo.big { font-size: 40px; } .tagline { margin-top: 2px; } .hazard { margin: 8px 0 10px; } .menubtns { gap: 6px; } .menubtns .nav { padding: 9px 16px; } .menufoot { margin-top: 10px; } .title.big { font-size: 32px; margin-bottom: 10px; } #hud-bottom { gap: 8px; padding: 5px 8px; } #hud-bottom .bar { width: 84px; } .gv b { font-size: 14px; } .tilt { width: 34px; height: 34px; } }
 
-#photo-exit { pointer-events: auto; position: absolute; top: calc(10px + var(--safe-t)); right: calc(10px + var(--safe-r)); width: 44px; height: 44px; border-radius: 50%; background: rgba(14, 17, 20, 0.55); border: 2px solid rgba(255, 255, 255, 0.5); color: #fff; font-size: 20px; font-weight: 800; z-index: 30; opacity: 0.55; }
-#photo-exit:hover, #photo-exit:active { opacity: 1; }
+#photo-bar { pointer-events: auto; position: absolute; top: calc(10px + var(--safe-t)); right: calc(10px + var(--safe-r)); display: flex; gap: 8px; z-index: 30; opacity: 0.55; }
+#photo-bar:hover, #photo-bar:active { opacity: 1; }
+#photo-bar button { width: 44px; height: 44px; border-radius: 50%; background: rgba(14, 17, 20, 0.6); border: 2px solid rgba(255, 255, 255, 0.5); color: #fff; font-size: 20px; font-weight: 800; padding: 0; cursor: pointer; }

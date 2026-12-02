@@ -27,12 +27,16 @@ const { open } = require('./lib.cjs');
   console.log('engine after Enter with fuel:', await G(() => __game.world.machine.s.engineOn));
   // photo mode
   await page.keyboard.press('F2'); await page.waitForTimeout(400);
-  console.log('photo on: hud hidden =', await G(() => document.querySelector('#hud').classList.contains('hidden')), 'exit button visible =', await G(() => !document.querySelector('#photo-exit').classList.contains('hidden')));
+  console.log('photo on: hud hidden =', await G(() => document.querySelector('#hud').classList.contains('hidden')), 'exit button visible =', await G(() => !document.querySelector('#photo-bar').classList.contains('hidden')));
   await page.screenshot({ path: 'tests/out/e11_photo.png' });
   await page.keyboard.press('Escape'); await page.waitForTimeout(400);
   console.log('after Esc in photo mode: state', await G(() => __game.state), 'photo', await G(() => __game.photo), 'hud hidden', await G(() => document.querySelector('#hud').classList.contains('hidden')));
   await page.keyboard.press('F2'); await page.waitForTimeout(200);
-  await page.click('#photo-exit'); await page.waitForTimeout(300);
+  const dl = page.waitForEvent('download', { timeout: 20000 }).catch(() => null);
+  await page.keyboard.press('F8');
+  const d = await dl;
+  if (d) { await d.saveAs('tests/out/e11_download.png'); console.log('download:', d.suggestedFilename()); } else console.log('NO DOWNLOAD');
+  await page.click('#photo-bar button:last-child'); await page.waitForTimeout(300);
   console.log('after exit click: photo', await G(() => __game.photo));
   if (t.errs.length) console.log('ERRORS:\n' + t.errs.join('\n')); else console.log('no errors');
   await t.close();

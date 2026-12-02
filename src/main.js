@@ -116,7 +116,7 @@ class Game {
     this.needsRebuild = false;
     this.ui.refreshAttach(S.get('attachment'));
     this.buildMs = performance.now() - t0;
-    this.minimap.version = -1;
+    this.minimap.version = -1; this.minimap.t = 1;          // redraw immediately for the new site
     this.applyQuality(false);
     // warm up the shaders so the first frames do not hitch
     try { this.renderer.compile(this.scene, this.camera); } catch (e) { /* ignore */ }
@@ -228,6 +228,7 @@ class Game {
     const w = this.world, m = w.machine, s = m.s;
     s.swing = 0; s.boom = 0.38; s.arm = -1.6; s.bucket = -0.8; s.blade = 0.35;
     s.vL = s.vR = s.vBoom = s.vArm = s.vBucket = s.vSwing = 0; s.resist = 0;
+    if (quiet) s.fuel = 1;                 // starting a session from the menu always begins with a full tank
     m.placeAt(w.spawn.x, w.spawn.z, w.spawn.yaw, w.hf);
     m.updateKinematics(); m.syncRoot();
     this.rig.firstFrame = true;
@@ -330,6 +331,7 @@ class Game {
     const world = this.world, input = this.input, m = world.machine, rig = this.rig;
     // ---- discrete actions
     if (input.take('photo')) this.togglePhoto();
+    if (input.take('shot')) this.screenshot();
     if (input.take('pause')) { if (this.photo) this.togglePhoto(false); else { this.pause(); return; } }
     if (input.take('camera')) { rig.cycle(1); this.audio.ui('click'); }
     if (input.take('lights')) { m.s.lights = (m.s.lights + 1) % 3; this.autoLit = false; this.audio.ui('light'); this.ui.toast(['Lights off', 'Headlights', 'Headlights + work lights'][m.s.lights], 'info'); }
@@ -492,7 +494,24 @@ class Game {
     const w = this.world;
     if (!w) return;
     this.renderer.render(this.scene, this.camera);
+    if (this.shotPending) {
+      // the drawing buffer is only guaranteed to hold the frame until the next task, so grab it right after rendering
+      this.shotPending = false;
+      try {
+        this.canvas.toBlob((blob) => {
+          if (!blob) return;
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `digsite-${w.def.id}-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+          this.ui.toast('Screenshot saved', 'info');
+        }, 'image/png');
+      } catch (e) { this.ui.toast('Screenshot failed', 'warn'); }
+    }
   }
+
+  screenshot() { this.shotPending = true; }
 
   // ------------------------------------------------------------- test hooks
   /** Advance the simulation without rendering (used by tests). */
