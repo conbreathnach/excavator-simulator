@@ -59,7 +59,7 @@ The game is installable as a PWA (Add to Home Screen) and works offline after th
 | Grading (ditch) bucket | Rock bucket | **Sieve** (skeleton) bucket |
 | **Tiltrotator** (±45° tilt, 360° rotate) | **Rock breaker** (hydraulic hammer) | Sorting **grapple** |
 | **Earth auger** (bores stable holes) | **Ripper** tooth | **Compactor** plate |
-| Pallet **forks** | Lifting **magnet** | |
+| Pallet **forks** (ride on the ground, lift real pallets of bricks and cement) | Lifting **magnet** | |
 
 ### Eight procedurally generated sites (each seeded — pick any seed)
 | Site | What it is |

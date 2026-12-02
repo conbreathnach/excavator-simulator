@@ -116,7 +116,7 @@ export class World {
     this.machine.placeAt(this.spawn.x, this.spawn.z, this.spawn.yaw, hf);
     this.machine.setAttachment(makeAttachment(machineOpts.attachment || 'gp'));
     this.dig.clearLoad();
-    this.machineCtx = { terrain: hf, world: this, blocked: (x, z, yaw, m) => this.machineBlocked(x, z, yaw, m), jointBlocked: (m) => this.jointBlocked(m) };
+    this.machineCtx = { terrain: hf, world: this, blocked: (x, z, yaw, m) => this.machineBlocked(x, z, yaw, m), jointBlocked: (m) => this.jointBlocked(m), toolPen: (m, out) => this.toolPen(m, out) };
     this.kinUsed = 0; this.attKinUsed = 0;
     // settle props
     this.props.sync();
@@ -237,6 +237,21 @@ export class World {
       if (obb2(x, z, 1.75 * S, 2.45 * S, yaw, cx, cz, fp.hx, fp.hz, fp.yaw)) return true;
     }
     return false;
+  }
+
+  /** Depth (m) of each tool collision point below the terrain surface (> 0 = underground); null for tools that may dig. */
+  toolPen(m, out = this._tpOut || (this._tpOut = [])) {
+    const att = m.attachment;
+    if (!att || !att.groundBlock || !att.collisionPoints) return null;
+    const hf = this.hf, S = m.S, pts = att.collisionPoints, P = this._jp || (this._jp = new THREE.Vector3());
+    out.length = pts.length;
+    m.toolMount.updateWorldMatrix(true, false);
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      P.set(p[0], p[1], p[2]).applyMatrix4(m.toolMount.matrixWorld);
+      out[i] = hf.heightAt(P.x, P.z) - (P.y - (p[3] ?? 0.2) * S);
+    }
+    return out;
   }
 
   /** Veto joint motion if the arm, tool or tail would hit something solid. */

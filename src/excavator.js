@@ -494,14 +494,48 @@ export class Excavator {
     this.updateKinematics();
     this.syncRoot();
     this._animateCab(dt, c);
+    // tools that must ride on the ground (pallet forks): the ground lifts the boom instead of letting the tines sink in
+    if (ctx && ctx.toolPen && this.attachment && this.attachment.groundBlock) this._floatOnGround(ctx);
     // joint collision hook (optional): world may veto and revert
     if (ctx && ctx.jointBlocked && ctx.jointBlocked(this)) {
+      const want = { boom: s.boom, arm: s.arm, bucket: s.bucket, swing: s.swing, blade: s.blade };
+      const wantV = { boom: s.vBoom, arm: s.vArm, bucket: s.vBucket, swing: s.vSwing };
       s.boom = prev.boom; s.arm = prev.arm; s.bucket = prev.bucket; s.swing = prev.swing; s.blade = prev.blade;
       s.vBoom = s.vArm = s.vBucket = s.vSwing = 0;
       this.updateKinematics();
       this.syncRoot();
+      // take the joints back one at a time so the operator can still slide along whatever is in the way
+      for (const j of ['swing', 'arm', 'bucket', 'boom']) {
+        if (want[j] === prev[j]) continue;
+        s[j] = want[j];
+        this.updateKinematics();
+        this.syncRoot();
+        if (ctx.jointBlocked(this)) { s[j] = prev[j]; this.updateKinematics(); this.syncRoot(); }
+        else s['v' + j[0].toUpperCase() + j.slice(1)] = wantV[j];
+      }
     }
     if (this.attachment) this.attachment.update(dt, c, this, ctx);
+  }
+
+  _floatOnGround(ctx) {
+    const s = this.s, pen = this._fpArr || (this._fpArr = []);
+    const P = this._fpV || (this._fpV = new THREE.Vector3()), O = this._fpO || (this._fpO = new THREE.Vector3());
+    for (let it = 0; it < 3; it++) {
+      const pts = ctx.toolPen(this, pen);
+      if (!pts) return;
+      let worst = 0, wi = -1;
+      for (let i = 0; i < pts.length; i++) if (pts[i] > worst) { worst = pts[i]; wi = i; }
+      if (worst < 0.012 || s.boom >= G.boomMax - 1e-4) return;
+      // a point at horizontal distance R from the boom pivot rises by about R * dBoom
+      const p = this.attachment.collisionPoints[wi];
+      P.set(p[0], p[1], p[2]).applyMatrix4(this.toolMount.matrixWorld);
+      this.boom.getWorldPosition(O);
+      const R = Math.max(2, Math.hypot(P.x - O.x, P.z - O.z));
+      s.boom = Math.min(G.boomMax, s.boom + Math.min(0.06, worst / R));
+      s.vBoom = Math.max(s.vBoom, 0);
+      this.updateKinematics();
+      this.syncRoot();
+    }
   }
 
   _animateCab(dt, c) {

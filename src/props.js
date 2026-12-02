@@ -57,6 +57,40 @@ function jersey() {
   b.box(1.2, 0.04, 0.02, 0xd9d3c8, 0, 0.0, 0.2);
   return b.build();
 }
+/** Euro-style pallet: 3 runners + deck boards. Local y=0 is the bottom of the runners. */
+function palletParts(b, oy = 0) {
+  const wood = 0xb08a5a, dark = 0x8c6a42;
+  for (const x of [-0.62, 0, 0.62]) b.box(0.14, 0.16, 0.9, dark, x, oy + 0.08, 0);                     // runners
+  for (let i = 0; i < 6; i++) b.box(1.36, 0.06, 0.12, wood, 0, oy + 0.19, -0.39 + i * 0.156);           // deck boards
+}
+/** Pallet stacked with bricks (strapped). Body origin = middle of the whole object (0.82 m tall). */
+function palletBricks() {
+  const b = new Builder();
+  const H = 0.82, oy = -H / 2;
+  palletParts(b, oy);
+  const top = oy + 0.22;
+  for (let r = 0; r < 8; r++) for (let i = 0; i < 3; i++) for (let k = 0; k < 2; k++) {
+    const sh = ((r * 7 + i * 3 + k * 5) % 4) * 0.012;
+    b.box(0.31, 0.065, 0.74 / 2 - 0.01, 0xa8503a + (sh * 255 | 0) * 0x010100, -0.34 + i * 0.34, top + 0.0325 + r * 0.075, -0.19 + k * 0.38 * 1.0);
+  }
+  for (const x of [-0.36, 0.36]) b.box(0.025, 0.6, 0.78, 0x2b2b2d, x * 1.0, top + 0.3, 0);        // straps
+  b.box(1.0, 0.005, 0.01, 0x2b2b2d, 0, top + 0.603, 0);
+  return b.build();
+}
+/** Pallet with grey cement sacks. */
+function palletBags() {
+  const b = new Builder();
+  const H = 0.82, oy = -H / 2;
+  palletParts(b, oy);
+  const top = oy + 0.22;
+  for (let r = 0; r < 6; r++) for (let i = 0; i < 2; i++) for (let k = 0; k < 2; k++) {
+    const jx = ((r + i + k) % 2) * 0.02;
+    b.box(0.62, 0.1, 0.4, r % 2 ? 0xb9b4a6 : 0xc4bfb0, -0.33 + i * 0.66 + jx, top + 0.05 + r * 0.1, -0.2 + k * 0.4);
+    b.box(0.4, 0.02, 0.2, 0x2f6fb0, -0.33 + i * 0.66 + jx, top + 0.095 + r * 0.1, -0.2 + k * 0.4);   // printed label
+  }
+  return b.build();
+}
+
 function cone() {
   const b = new Builder();
   b.box(0.36, 0.04, 0.36, 0x222222, 0, -0.3, 0);
@@ -77,6 +111,17 @@ function tire() {
   return b.build();
 }
 
+/** Pallet + palletised load as one rigid body: runner feet leave 0.16 m of fork clearance under the deck. */
+function palletShape(loadHx, loadHy, loadHz) {
+  const PH = 0.22, H = PH + 2 * loadHy, bottom = -H / 2;
+  const s = [];
+  for (const x of [-0.62, 0, 0.62]) for (const z of [-0.36, -0.18, 0, 0.18, 0.36]) s.push(x, bottom + 0.07, z, 0.07);
+  const box = Shapes.box(loadHx, loadHy, loadHz, 0.4);
+  const cy = bottom + PH + loadHy;
+  for (let i = 0; i < box.s.length; i += 4) s.push(box.s[i], box.s[i + 1] + cy, box.s[i + 2], box.s[i + 3]);
+  return { s, hx: 0.68, hy: H / 2, hz: 0.45 };
+}
+
 /** Visual kind registry. `mk` returns a Group with merged meshes (we extract geometry). */
 const KINDS = {
   crate: { mk: woodCrate, shape: () => Shapes.box(0.4, 0.4, 0.4), mass: 90, e: 0.1, f: 0.6, rollK: 0.6, cap: 60, grab: true },
@@ -88,6 +133,8 @@ const KINDS = {
   cone: { mk: cone, shape: () => Shapes.cylY(0.16, 0.28), mass: 3, e: 0.3, f: 0.5, rollK: 0.1, cap: 100, grab: true },
   bale: { mk: bale, shape: () => Shapes.cylAxis(0.7, 0.6, 'x'), mass: 350, e: 0.05, f: 0.6, rollK: 0.02, cap: 40, grab: true },
   tire: { mk: tire, shape: () => Shapes.cylAxis(0.55, 0.22, 'x'), mass: 120, e: 0.3, f: 0.8, rollK: 0.02, cap: 40, grab: true },
+  palletBricks: { mk: palletBricks, shape: () => palletShape(0.5, 0.3, 0.38), mass: 650, e: 0.05, f: 0.7, rollK: 0.9, cap: 12, grab: true },
+  palletBags: { mk: palletBags, shape: () => palletShape(0.66, 0.3, 0.4), mass: 600, e: 0.05, f: 0.7, rollK: 0.9, cap: 12, grab: true },
 };
 
 export class Props {

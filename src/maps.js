@@ -58,6 +58,10 @@ function padProps(ctx, sc, props, o = {}) {
     const t = k / 10; const x = lerp(dz.x0 - 3, dz.x1 + 3, t), z = dz.z1 + 3.2;
     props.prop('cone', x, z, { drop: 0.4 });
   }
+  // palletised materials: a job for the pallet forks
+  props.prop('palletBricks', -20, 17, { yaw: 0.04, drop: 0.1 });
+  props.prop('palletBricks', -20, 20.4, { yaw: -0.03, drop: 0.1 });
+  props.prop('palletBags', -23.6, 18.4, { yaw: 1.5708, drop: 0.1 });
   sc.barrierLine(-10, 13, 4, 13);
   sc.lamp(-14, 8, { h: 7 }); sc.lamp(20, 6, { h: 7, yaw: 3.14 });
   sc.sign(-7, 11, 'DANGER');

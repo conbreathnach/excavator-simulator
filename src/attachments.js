@@ -501,13 +501,17 @@ export class Forks extends Attachment {
     b.box(1.5, 0.1, 0.1, YEL, 0, 0.0, -0.1); b.box(1.5, 0.1, 0.1, YEL, 0, -0.9, -0.1);
     b.box(0.2, 0.5, 0.2, STEEL, 0, -0.3, 0.0);           // mount
     for (const sx of [-1, 1]) {
-      b.box(0.14, 0.14, 1.5, 0x4a5058, sx * 0.45, -0.9, -0.85);
-      b.cyl(0.0, 0.07, 0.3, 0x5a6068, 4, sx * 0.45, -0.9, -1.7, 'z', 'solid', 0, 0, 0);
+      b.box(0.14, 0.12, 1.5, 0x4a5058, sx * 0.45, -0.9, -0.85);
+      b.box(0.14, 0.06, 0.22, 0x4a5058, sx * 0.45, -0.93, -1.7);                         // tapered tip
+      b.box(0.14, 0.04, 0.12, 0x4a5058, sx * 0.45, -0.94, -1.82);
+      b.box(0.12, 0.7, 0.1, 0x4a5058, sx * 0.45, -0.55, -0.2);                           // vertical heel
     }
     this.group.add(b.build());
     this.dig = { type: 'forks' };
-    this.collisionPoints = [[0.45, -0.9, -1.6, 0.14], [-0.45, -0.9, -1.6, 0.14], [0, -0.45, -0.1, 0.3]];
-    this.colliderDefs = [[this.group, 0.45, -0.9, -0.9, 0.08, 0.075, 0.85], [this.group, -0.45, -0.9, -0.9, 0.08, 0.075, 0.85], [this.group, 0, -0.45, -0.1, 0.75, 0.45, 0.06]];
+    this.groundBlock = true;
+    // points on the underside of the tines: they ride on the ground and stop the boom pushing them into it
+    this.collisionPoints = [[0.45, -0.9, -1.75, 0.06], [-0.45, -0.9, -1.75, 0.06], [0.45, -0.9, -1.0, 0.06], [-0.45, -0.9, -1.0, 0.06], [0.45, -0.9, -0.3, 0.06], [-0.45, -0.9, -0.3, 0.06], [0, -0.45, -0.1, 0.3]];
+    this.colliderDefs = [[this.group, 0.45, -0.9, -0.95, 0.08, 0.06, 0.95], [this.group, -0.45, -0.9, -0.95, 0.08, 0.06, 0.95], [this.group, 0, -0.45, -0.1, 0.75, 0.45, 0.06]];
     this.trackY = -0.9;
     this.hints = { activate: null, aux1: null, aux2: null };
   }
@@ -583,7 +587,7 @@ export const ATTACHMENTS = [
   { id: 'auger', name: 'Earth Auger', icon: '🌀', desc: 'Drills neat round holes. Hold activate while lowering onto soft ground.', make: (d) => new Auger(d) },
   { id: 'ripper', name: 'Ripper Tooth', icon: '🦷', desc: 'Single tooth that loosens hard ground, frozen soil and soft rock for the bucket.', make: (d) => new Ripper(d) },
   { id: 'compactor', name: 'Compactor Plate', icon: '🧱', desc: 'Vibrating plate that flattens and compacts fill. Hold activate.', make: (d) => new Compactor(d) },
-  { id: 'forks', name: 'Pallet Forks', icon: '🏗️', desc: 'Carry pallets, crates and pipes on the tines.', make: (d) => new Forks(d) },
+  { id: 'forks', name: 'Pallet Forks', icon: '🏗️', desc: 'Slide the tines under pallets and lift them. Level the tines with the bucket lever and ride them along the ground.', make: (d) => new Forks(d) },
   { id: 'magnet', name: 'Lifting Magnet', icon: '🧲', desc: 'Hold activate to pick up steel pipes and drums.', make: (d) => new Magnet(d) },
 ];
 export function makeAttachment(id) {
