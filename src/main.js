@@ -209,7 +209,7 @@ class Game {
     this.audio.applyVolumes();
     this.ui.setHint(this.input.lastDevice, m.attachment);
   }
-  pause() { if (this.state !== 'play') return; this.state = 'pause'; this.input.gameActive = false; this.ui.show('pause'); this.audio.ui('open'); }
+  pause() { if (this.state !== 'play') return; if (this.photo) this.togglePhoto(false); this.state = 'pause'; this.input.gameActive = false; this.ui.show('pause'); this.audio.ui('open'); }
   resume() { if (this.state !== 'pause') return; this.ui.hide(); this.state = 'play'; this.input.gameActive = true; this.ui.hud.classList.remove('hidden'); this.audio.ui('close'); }
   openAttach() { if (this.state === 'play') { this.state = 'pause'; this.input.gameActive = false; } this.ui.show('attach'); }
   onBackAtRoot() {
@@ -329,7 +329,8 @@ class Game {
     const S = this.settings;
     const world = this.world, input = this.input, m = world.machine, rig = this.rig;
     // ---- discrete actions
-    if (input.take('pause')) { this.pause(); return; }
+    if (input.take('photo')) this.togglePhoto();
+    if (input.take('pause')) { if (this.photo) this.togglePhoto(false); else { this.pause(); return; } }
     if (input.take('camera')) { rig.cycle(1); this.audio.ui('click'); }
     if (input.take('lights')) { m.s.lights = (m.s.lights + 1) % 3; this.autoLit = false; this.audio.ui('light'); this.ui.toast(['Lights off', 'Headlights', 'Headlights + work lights'][m.s.lights], 'info'); }
     if (input.take('engine')) this.toggleEngine();
@@ -343,12 +344,13 @@ class Game {
     if (input.keys.has('Backquote') && !this._bqd) { this._bqd = true; this.setBenchmark(); } else if (!input.keys.has('Backquote')) this._bqd = false;
     if (input.take('perf')) { this.showFps = !this.showFps; }
     // ---- engine start timer + easy start
-    if (this.engineTimer > 0) { this.engineTimer -= dt; if (this.engineTimer <= 0) { m.s.engineOn = true; m.s.rpm = 400; } }
+    if (this.engineTimer > 0) { this.engineTimer -= dt; if (this.engineTimer <= 0 && m.s.fuel > 0.001) { m.s.engineOn = true; m.s.rpm = 400; } }
     const c = input.controls;
-    if (!m.s.engineOn && !(this.engineTimer > 0) && S.get('gameplay.easyStart')) {
+    if (!m.s.engineOn && !(this.engineTimer > 0) && m.s.fuel > 0.001 && S.get('gameplay.easyStart')) {
       const act = Math.abs(c.boom) + Math.abs(c.arm) + Math.abs(c.bucket) + Math.abs(c.swing) + Math.abs(c.trackL) + Math.abs(c.trackR);
       if (act > 0.3) { m.s.engineOn = true; m.s.rpm = 300; this.audio.engineStart(); this.engineTimer = 0.0; this.ui.toast('Engine started', 'info'); }
     }
+    if (m.s.outOfFuel) { m.s.outOfFuel = false; this.audio.engineStop(); this.ui.toast('Out of fuel – refuel from the pause menu', 'warn'); }
     m.s.horn = !!c.horn;
     // ---- auto lights
     const dark = world.sky.getDarkness();
@@ -381,7 +383,23 @@ class Game {
   toggleEngine() {
     const m = this.world.machine;
     if (m.s.engineOn) { m.s.engineOn = false; this.audio.engineStop(); this.ui.toast('Engine off', 'info'); }
+    else if (m.s.fuel <= 0.001) { this.audio.ui('error'); this.ui.toast('Out of fuel – refuel from the pause menu', 'warn'); }
     else { this.audio.engineStart(); this.engineTimer = 1.3; this.ui.toast('Starting engine…', 'info'); }
+  }
+
+  refuel() {
+    const m = this.world.machine;
+    if (m.s.fuel > 0.97) { this.ui.toast('The tank is already full', 'info'); return; }
+    m.s.fuel = 1;
+    this.resume();
+    this.audio.ui('coupler');
+    this.ui.toast('Refuelled – tank full', 'money');
+  }
+
+  togglePhoto(on = !this.photo) {
+    this.photo = on;
+    this.ui.setPhoto(on);
+    if (on) this.ui.toast('Photo mode – press F2 (or tap ✕) to exit', 'info');
   }
 
   feedback(dt) {
@@ -428,11 +446,12 @@ class Game {
     const capacity = att.dig && att.dig.pours ? att.dig.capacity * m.S ** 3 : 0;
     const tr = w.trucks;
     let warn = '';
-    if (!s.engineOn) warn = this.engineTimer > 0 ? 'STARTING…' : 'ENGINE OFF - press ENTER / hold BACK';
+    if (!s.engineOn) warn = this.engineTimer > 0 ? 'STARTING…' : s.fuel <= 0.001 ? 'OUT OF FUEL - refuel from the pause menu' : 'ENGINE OFF - press ENTER / hold BACK';
     else if (s.slip > 0.5) warn = 'TOO STEEP';
     else if (Math.max(Math.abs(s.pitch), Math.abs(s.roll)) > 0.45) warn = 'TILT WARNING';
     else if (w._utilHit > 0) warn = 'UTILITY STRIKE';
     else if (s.blocked > 0 && Math.abs(s.speed) < 0.1) warn = 'BLOCKED';
+    else if (s.fuel < 0.1) warn = 'LOW FUEL';
     const dev = input.lastDevice;
     document.body.classList.toggle('touch', dev === 'touch' || isMobile);
     const deg = ((-(s.yaw + s.swing) * 180) / Math.PI + 3600) % 360;
@@ -450,7 +469,7 @@ class Game {
       swingV: s.vSwing, loadFrac: capacity > 0 ? dig.load.total / capacity : 0, dumped: dig.out.pour > 0.1 || this.dumpedFlag, driven: this.driven,
     });
     if (dig.out.pour > 0.2) this.dumpedFlag = true;
-    this.ui.setTouchVisible(dev === 'touch' || isMobile, att);
+    this.ui.setTouchVisible((dev === 'touch' || isMobile) && !this.photo, att);
     // monitor + minimap
     const clock = w.sky.clockString;
     m.updateMonitor(dt, { clock, bucketFill: capacity > 0 ? clamp(dig.load.total / capacity, 0, 1) : 0, attachment: att.name, depth: tip.y - orig, warn });

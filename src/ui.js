@@ -302,7 +302,7 @@ export class UI {
         ['Space (hold)', 'Activate: hammer, auger, compactor, magnet'], ['H', 'Horn'], ['B', 'Lights'], ['Enter', 'Engine start / stop'],
         ['Y / U', 'Wipers / beacon'], ['V', 'Cycle camera'], ['Mouse drag', 'Look around (cab) / orbit'], ['Mouse wheel', 'Zoom'],
         ['Tab / 1-9', 'Attachment menu / quick select'], ['X', 'Minimap: terrain ↔ cut/fill'], ['` (backtick)', 'Set grade benchmark at the bucket'],
-        ['O', 'Toggle HUD'], ['\\', 'Travel speed hi/lo'], ['Esc / P', 'Pause']]));
+        ['O', 'Toggle HUD'], ['\\', 'Travel speed hi/lo'], ['F2', 'Photo mode (hide HUD)'], ['F9', 'Performance overlay'], ['Esc / P', 'Pause']]));
     } else {
       b.append(table([
         ['Left / right pad', 'The two levers (drag in any direction). Same pattern as above.'], ['DIG / DRIVE button', 'Switch the pads between levers and track pedals'],
@@ -329,6 +329,8 @@ export class UI {
     s.append(h('div', { class: 'title big' }, 'PAUSED'), h('div', { class: 'menubtns' },
       h('button', { class: 'nav primary', id: 'btn-resume', onclick: () => this.game.resume() }, '▶  Resume'),
       h('button', { class: 'nav', onclick: () => this.game.openAttach() }, '🔧  Attachments'),
+      h('button', { class: 'nav', onclick: () => this.game.refuel() }, '⛽  Refuel'),
+      h('button', { class: 'nav', onclick: () => { this.game.resume(); this.game.togglePhoto(true); } }, '📷  Photo mode (hide HUD)'),
       h('button', { class: 'nav', onclick: () => { this.game.resume(); this.game.resetMachine(); } }, '📍  Reset machine position'),
       h('button', { class: 'nav', onclick: () => this.show('settings') }, '⚙  Settings'),
       h('button', { class: 'nav', onclick: () => this.show('controls') }, '🎮  Controls'),
@@ -381,7 +383,11 @@ export class UI {
     this._hud.cam = h('div', { id: 'hud-cam' });
     hud.append(tl, tr, bottom, this._hud.warn, this._hud.tip, this._hud.fps, this._hud.cam);
     r.append(hud);
+    this.photoBtn = h('button', { id: 'photo-exit', class: 'hidden', onclick: () => this.game.togglePhoto(false) }, '✕');
+    r.append(this.photoBtn);
   }
+
+  setPhoto(on) { this.photoBtn.classList.toggle('hidden', !on); }
 
   setHint(device, att) {
     const dev = device;
@@ -421,7 +427,7 @@ export class UI {
     else tb.classList.add('hidden');
     g.rpm.firstChild.style.width = clamp((d.rpm - 600) / 1700, 0, 1) * 100 + '%'; set(g.rpm.lastChild, `${Math.round(d.rpm)} rpm`);
     g.load.firstChild.style.width = clamp(d.load, 0, 1) * 100 + '%'; set(g.load.lastChild, 'HYD ' + Math.round(d.load * 100) + '%');
-    g.fuel.firstChild.style.width = clamp(d.fuel, 0, 1) * 100 + '%'; set(g.fuel.lastChild, 'FUEL');
+    g.fuel.firstChild.style.width = clamp(d.fuel, 0, 1) * 100 + '%'; set(g.fuel.lastChild, 'FUEL ' + Math.round(d.fuel * 100) + '%'); g.fuel.classList.toggle('low', d.fuel < 0.15);
     set(g.speed.lastChild, this.fmtSpeed(d.speed));
     set(g.heading.lastChild, d.heading);
     g.tilt.firstChild.style.transform = `translateY(${clamp(-d.pitch * 90, -18, 18)}px) rotate(${(-d.roll * 57.3).toFixed(1)}deg)`;

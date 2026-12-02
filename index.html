@@ -20,5 +20,6 @@
 <div id="rotate"><div class="ph">📱</div><div>Rotate your device to landscape<br><small style="font-weight:500;opacity:.7">DIGSITE plays best sideways</small></div></div>
 <noscript><p style="color:#fff;padding:2em">DIGSITE needs JavaScript to run.</p></noscript>
 <script src="js/game.js"></script>
+<script>if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });</script>
 </body>
 </html>

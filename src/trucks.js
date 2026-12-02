@@ -13,7 +13,7 @@ const CAPACITY = 14;   // m3 loose
 export function buildTruck(color = 0xe0a21a, accent = 0x222426) {
   const g = new THREE.Group();
   const b = new Builder();
-  const steel = 0x3b4046, dark = 0x1b1d20;
+  const steel = 0x69727a, dark = 0x2a2d31;
   // chassis + frame rails
   b.box(2.3, 0.45, 7.8, dark, 0, 1.05, 0.1);
   b.box(0.3, 0.3, 7.4, steel, -0.7, 0.8, 0.1); b.box(0.3, 0.3, 7.4, steel, 0.7, 0.8, 0.1);
@@ -28,13 +28,13 @@ export function buildTruck(color = 0xe0a21a, accent = 0x222426) {
   // exhaust stacks
   b.cyl(0.07, 0.07, 2.2, 0x111111, 8, 1.35, 2.55, -2.0); b.cyl(0.07, 0.07, 2.2, 0x111111, 8, -1.35, 2.55, -2.0);
   // bed: floor, walls, canopy, ribs
-  const bedCol = 0x4c545b;
+  const bedCol = 0x939ca4;
   b.box(2.8, 0.22, 5.1, bedCol, 0, 1.64, 1.05);
   b.box(0.16, 1.55, 5.1, bedCol, -1.4, 2.45, 1.05); b.box(0.16, 1.55, 5.1, bedCol, 1.4, 2.45, 1.05);
   b.box(2.8, 1.55, 0.16, bedCol, 0, 2.45, -1.45);
   b.box(2.8, 1.25, 0.16, bedCol, 0, 2.3, 3.6);
   b.box(3.0, 0.3, 0.9, bedCol, 0, 3.4, -1.4, -0.35, 0, 0);   // canopy lip
-  for (let i = 0; i < 5; i++) { b.box(0.06, 1.3, 0.2, 0x2f353a, -1.5, 2.45, -0.8 + i * 1.0); b.box(0.06, 1.3, 0.2, 0x2f353a, 1.5, 2.45, -0.8 + i * 1.0); }
+  for (let i = 0; i < 5; i++) { b.box(0.06, 1.3, 0.2, 0x56606a, -1.5, 2.45, -0.8 + i * 1.0); b.box(0.06, 1.3, 0.2, 0x56606a, 1.5, 2.45, -0.8 + i * 1.0); }
   b.box(2.9, 0.1, 0.12, 0xd8d8d8, 0, 3.22, 3.6);
   // mudguards
   b.box(0.35, 0.12, 2.0, dark, 1.55, 1.4, -2.7); b.box(0.35, 0.12, 2.0, dark, -1.55, 1.4, -2.7);

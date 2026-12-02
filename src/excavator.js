@@ -443,16 +443,25 @@ export class Excavator {
     let slope = 1;
     if (uphill > 0) slope = 1 - 0.75 * clamp(uphill / 0.62, 0, 1);
     if (uphill > slopeLimit * 0.82) slope = 0;
+    if (uphill < -0.66) slope = 0;          // will not drive off a cliff
     s.slip = 1 - slope;
     v *= slope;
     if (Math.abs(v) > 1e-4 || Math.abs(om) > 1e-4) {
       let yaw = s.yaw + om * dt;
       let nx = s.x - Math.sin(yaw) * v * dt, nz = s.z - Math.cos(yaw) * v * dt;
-      const blocked = ctx && ctx.blocked;
-      if (blocked && blocked(nx, nz, yaw, this)) {
+      const blocked = ctx && ctx.blocked, hf = ctx && ctx.terrain;
+      // side slope the machine would sit on: it never drives into a lateral slope steeper than ~32 deg (it would tip over)
+      const side = (x, z, yw) => {
+        const hw = (G.gauge * 0.5 + 0.35) * this.S, cx = Math.cos(yw), cz = -Math.sin(yw);
+        return Math.abs(hf.heightAt(x + cx * hw, z + cz * hw) - hf.heightAt(x - cx * hw, z - cz * hw)) / (2 * hw);
+      };
+      const sideNow = hf ? side(s.x, s.z, s.yaw) : 0;
+      const hit = (x, z, yw) => (blocked && blocked(x, z, yw, this)) || (hf && side(x, z, yw) > 0.62 && side(x, z, yw) > sideNow);
+      if (hit(nx, nz, yaw)) {
+        if (hf && !(blocked && blocked(nx, nz, yaw, this))) s.slip = 1;   // stopped by the side slope alone -> "TOO STEEP"
         // try rotation only, then translation only
-        if (!blocked(s.x, s.z, yaw, this)) { nx = s.x; nz = s.z; }
-        else if (!blocked(nx, nz, s.yaw, this)) { yaw = s.yaw; }
+        if (!hit(s.x, s.z, yaw)) { nx = s.x; nz = s.z; }
+        else if (!hit(nx, nz, s.yaw)) { yaw = s.yaw; }
         else { nx = s.x; nz = s.z; yaw = s.yaw; v = 0; s.vL *= 0.3; s.vR *= 0.3; }
         s.blocked = 0.25;
       }
@@ -475,7 +484,11 @@ export class Excavator {
     s.load = damp(s.load, load, 4, dt);
     const targetRpm = s.engineOn ? 880 + 1250 * clamp(0.12 + load * 1.1, 0, 1) : 0;
     s.rpm = damp(s.rpm, targetRpm, targetRpm > s.rpm ? 3.5 : 1.8, dt);
-    if (s.engineOn) s.hours += dt / 3600;
+    if (s.engineOn) {
+      s.hours += dt / 3600;
+      s.fuel = Math.max(0, s.fuel - dt * (0.00004 + s.load * 0.00019));   // ~3 h of mixed work per tank
+      if (s.fuel <= 0) { s.engineOn = false; s.outOfFuel = true; }
+    }
 
     // ---- apply transforms
     this.updateKinematics();

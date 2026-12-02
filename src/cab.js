@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Builder, SHARED } from './gfx.js';
 import { G } from './machine-geom.js';
 
-const DARK = 0x24272a, DARKER = 0x17181a, GREY = 0x3b4046, LIGHT = 0x8b9299, RUBBER = 0x111214;
+const DARK = 0x5c636c, DARKER = 0x3d434a, GREY = 0x808892, LIGHT = 0x8b9299, RUBBER = 0x111214;
 
 function joystick() {
   const g = new THREE.Group();
