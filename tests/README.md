@@ -33,4 +33,5 @@ NODE_PATH=$(npm root -g) node tests/e2e8.cjs      # Playwright installed globall
 | `perf1`–`perf5` | CPU cost of the simulation, world build time, per-subsystem frame profile, physics breakdown |
 | `quality.cjs` | First-run GPU preset, `?quality=` override, automatic effect reduction |
 | `tips.cjs` | Onboarding tip wording per device and lever pattern |
+| `stats-footer.cjs` | Main menu footer: current site plus lifetime totals |
 | `pwa.cjs`, `subpath.cjs` | Manifest, service worker, offline reload, hosting under `/excavator-simulator/` |

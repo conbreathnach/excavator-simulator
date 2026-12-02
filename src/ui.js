@@ -506,7 +506,11 @@ export class UI {
     if (id === 'settings') this.showTab(this.tabName || 'Graphics');
     if (id === 'controls') this.refreshControls();
     if (id === 'attach') this.refreshAttach(this.settings.get('attachment'));
-    if (id === 'menu') $('#menufoot').textContent = this.game.worldSummary ? this.game.worldSummary() : '';
+    if (id === 'menu') {
+      const st = this.settings.get('stats') || {};
+      const life = st.dug > 0.5 ? '  ·  Lifetime: ' + this.fmtVol(st.dug) + ' moved, $' + Math.round(st.earned || 0) + ' earned' : '';
+      $('#menufoot').textContent = (this.game.worldSummary ? this.game.worldSummary() : '') + life;
+    }
     this.game.onScreen && this.game.onScreen(id);
   }
   hide() { this.stack.length = 0; this.show(null, false); }
