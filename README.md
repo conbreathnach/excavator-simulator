@@ -50,7 +50,8 @@ The game is installable as a PWA (Add to Home Screen) and works offline after th
 * Differential **tracked drive** with terrain conformance, slope limits and tilt warnings; dozer blade.
 * **Animated cab** – levers and pedals move with your input, in-cab monitor with live data, wipers, beacon, work lights, head-tracking camera.
 * Three machines (**Compact 3.5 t**, **Standard 20 t**, **Heavy 36 t**) in eight liveries.
-* Engine start-up/shutdown, fuel, reverse alarm, horn and fully procedural sound (engine, hydraulics, tracks, digging, impacts, weather).
+* Engine start-up/shutdown, a **fuel tank** that drains with load (refuel from the pause menu), reverse alarm, horn and fully procedural sound (engine, hydraulics, tracks, digging, impacts, weather).
+* **Photo mode** (F2) hides the HUD and **F8** saves a PNG screenshot.
 
 ### 14 attachments (swap on the fly with the quick coupler)
 | | | |
@@ -78,7 +79,7 @@ Day/night cycle (with headlights), rain, storms with lightning, snow and fog; sc
 ### Gameplay
 * **Free play forever** — no levels, no goal, no game over.
 * **Dump trucks** arrive at the loading bay; fill them and you get paid per m³ (gravel and sand pay best).
-* **Rigid-body physics** for rocks, barrels, crates, pipes, logs and cones (custom solver with friction, sleeping and a grab/weld system for the grapple, thumb and magnet).
+* **Rigid-body physics** for rocks, barrels, crates, pallets of bricks and cement, pipes, logs, tyres, bales and cones (custom solver with friction, sleeping and a grab/weld system for the grapple, thumb and magnet).
 * Stats are remembered between sessions; every setting is saved.
 
 ## Controls
@@ -107,7 +108,7 @@ The two sticks are the two real excavator levers (default **ISO** pattern; **SAE
 | Back tap / hold | Lights / engine start-stop |
 | Start | Pause |
 
-Vibration feedback on impacts, breaker hits and hydraulic relief. The menus are fully navigable with the controller.
+Vibration feedback while digging, hammering, hitting rock or driving. The menus are fully navigable with the controller.
 
 ### Keyboard + mouse
 | Keys | Action |
